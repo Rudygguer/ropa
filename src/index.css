@@ -102,10 +102,8 @@ input, select, textarea { background: #1f2024; color: var(--texto); border-color
 .ropa-ideas { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem; }
 .ropa-idea { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; text-align: left; border: 1px solid #3b3d43; background: #26282c; color: var(--texto); border-radius: 12px; padding: 0.6rem 0.8rem; font: inherit; cursor: pointer; }
 .ropa-idea.saved { cursor: default; }
-.ropa-idea:hover { border-color: var(--oro); }
 .ropa-idea-text { flex: 1; min-width: 12rem; font-size: 0.9rem; }
 .ropa-idea-score { font-weight: 700; color: var(--oro); }
-.ropa-idea-go { color: var(--oro); font-size: 0.9rem; }
 .ropa-two { display: grid; gap: 1rem; }
 @media (min-width: 900px) { .ropa-two { grid-template-columns: 1fr 1fr; } }
 .ropa-palette { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.9rem; }
@@ -118,7 +116,19 @@ input, select, textarea { background: #1f2024; color: var(--texto); border-color
 .ropa-part { display: inline-flex; align-items: center; gap: 0.35rem; }
 .ropa-part.mine { color: var(--azul-osc); font-weight: 700; }
 .ropa-results { border-top: 1px solid #3b3d43; margin-top: 1rem; padding-top: 1rem; }
-.ropa-layout { scroll-margin-top: 4.5rem; }
+.ropa-layout, .ropa-results { scroll-margin-top: 4.5rem; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .ropa-style { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.6rem 0.9rem; border-radius: 12px; background: #1f2024; border: 1px solid #3b3d43; font-size: 0.92rem; }
 .ropa-style > span { flex: 1; min-width: 12rem; }
+.ropa-viewer { margin-top: 0.75rem; }
+.ropa-viewer .ropa-garments { align-items: center; }
+.ropa-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.ropa-pages { display: flex; gap: 4px; margin: 0.6rem 0; }
+.ropa-pages button { flex: 1; min-width: 0; min-height: 40px; padding: 0; border: 1px solid #4a4c52; border-radius: 8px; background: #26282c; color: var(--texto); font: inherit; cursor: pointer; }
+.ropa-pages button.on { background: var(--oro); border-color: var(--oro); color: #1b1b1d; font-weight: 700; }
+.ropa-view { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1rem; align-items: start; }
+.ropa-view svg { max-height: 60vh !important; }
+.ropa-view svg [data-garment] { cursor: default !important; }
+.ropa-view-info { display: flex; flex-direction: column; align-items: flex-start; gap: 0.7rem; }
+.ropa-view .ropa-parts { flex: none; min-width: 0; flex-direction: column; font-size: 1rem; }
+@media (max-width: 480px) { .ropa-nav .btn span { display: none; } .ropa-view .ropa-parts { font-size: 0.9rem; } }

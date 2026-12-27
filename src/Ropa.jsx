@@ -44,6 +44,8 @@ const dotStyle = (o, k) => {
 }
 /** Segundos colores para el muñeco. */
 const figureSeconds = (o) => Object.fromEntries(GARMENT_ORDER.map((k) => [k, secondOf(o, k)]).filter(([, t]) => t).map(([k, t]) => [k, { hex: hexOf(t.color), pattern: t.pattern }]))
+/** Color principal de cada prenda para el muñeco. */
+const figureColors = (o) => Object.fromEntries(GARMENT_ORDER.map((k) => [k, o[k] ? hexOf(o[k]) : null]))
 /** Copia de `two` sin la prenda k. */
 const withoutTwo = (o, k) => Object.fromEntries(Object.entries(o.two || {}).filter(([x]) => x !== k))
 
@@ -154,39 +156,65 @@ function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onA
   )
 }
 
-/** Lista de outfits propuestos; marca con ✓ lo que la persona ya tiene. */
-function Ideas({ ideas, have, onTry }) {
-  return (
-    <div className="ropa-ideas">
-      {ideas.map((r, i) => (
-        <button key={i} type="button" className="ropa-idea" onClick={() => onTry(r.outfit)}>
-          <span className="ropa-parts">
-            {GARMENT_ORDER.filter((k) => r.outfit[k]).map((k) => (
-              <span key={k} className={`ropa-part${owns(have, r.outfit, k) ? ' mine' : ''}`}>
-                <span className="ropa-dot big" style={dotStyle(r.outfit, k)} />
-                {garmentName(k, r.outfit)} {colorText(r.outfit, k)}{k === 'top' && r.outfit.topType === 'ambas' ? (r.outfit.shirtOpen ? ' (abierta)' : ' (cerrada)') : ''}{owns(have, r.outfit, k) ? ' ✓' : ''}
-              </span>
-            ))}
-          </span>
-          <span className="ropa-idea-score">{VERDICTS[r.verdict].icon} {r.score}</span>
-          <span className="ropa-idea-go">Probar →</span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
-const yours = (k) => (k === 'shoes' ? 'tus' : 'tu')
 const pieceName = (k, have) => `${garmentName(k, have).toLowerCase()} ${colorText(have, k)}`
 
-/** Un grupo de ideas por cada prenda que la persona tiene. */
-function EachIdeas({ each, have, onTry }) {
-  return each.map(({ key, ideas }) => (
-    <div key={key}>
-      <h3>Con {yours(key)} {pieceName(key, have)}</h3>
-      <Ideas ideas={ideas} have={have} onTry={onTry} />
+/** Muestra las ideas de una en una, con flechas y números para pasar de una a otra. */
+function IdeasViewer({ groups, have, person, onUse }) {
+  const [group, setGroup] = useState(0)
+  const [index, setIndex] = useState(0)
+  const { ideas } = groups[group]
+  const { outfit, verdict, score, notes } = ideas[index]
+  return (
+    <div className="ropa-viewer">
+      {groups.length > 1 && (
+        <div className="ropa-garments" role="group" aria-label="Ideas con">
+          <strong>Ideas con:</strong>
+          {groups.map((g, i) => (
+            <button key={g.title} type="button" aria-pressed={i === group} className={`ropa-garment${i === group ? ' on' : ''}`} onClick={() => { setGroup(i); setIndex(0) }}>
+              {g.dot && <span className="ropa-dot" style={g.dot} />}{g.title}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="ropa-nav">
+        <button type="button" className="btn" disabled={index === 0} onClick={() => setIndex(index - 1)} aria-label="Sugerencia anterior">←<span> Anterior</span></button>
+        <strong aria-live="polite">Sugerencia {index + 1} de {ideas.length}</strong>
+        <button type="button" className="btn" disabled={index === ideas.length - 1} onClick={() => setIndex(index + 1)} aria-label="Sugerencia siguiente"><span>Siguiente </span>→</button>
+      </div>
+      <div className="ropa-pages" role="group" aria-label="Ir a la sugerencia">
+        {ideas.map((_, i) => (
+          <button key={i} type="button" className={i === index ? 'on' : ''} aria-label={`Sugerencia ${i + 1}`} aria-current={i === index || undefined} onClick={() => setIndex(i)}>{i + 1}</button>
+        ))}
+      </div>
+      <div className="ropa-view">
+        <OutfitFigure
+          {...person}
+          colors={figureColors(outfit)}
+          seconds={figureSeconds(outfit)}
+          topType={outfit.topType}
+          shirtOpen={outfit.shirtOpen}
+          shirtSleeve={outfit.shirtSleeve}
+          outerType={outfit.outerType}
+        />
+        <div className="ropa-view-info">
+          <span className="ropa-idea-score">{VERDICTS[verdict].icon} {score} · {VERDICTS[verdict].text}</span>
+          <span className="ropa-parts">
+            {GARMENT_ORDER.filter((k) => outfit[k]).map((k) => {
+              const mine = owns(have, outfit, k)
+              return (
+                <span key={k} className={`ropa-part${mine ? ' mine' : ''}`}>
+                  <span className="ropa-dot big" style={dotStyle(outfit, k)} />
+                  <span>{garmentName(k, outfit)} {colorText(outfit, k)}{k === 'top' && outfit.topType === 'ambas' ? (outfit.shirtOpen ? ' (abierta)' : ' (cerrada)') : ''}{mine ? ' ✓' : ''}</span>
+                </span>
+              )
+            })}
+          </span>
+          {notes.filter((n) => n.kind === 'bad' || n.kind === 'warn').map((n) => <p key={n.text} className="hint">{n.kind === 'bad' ? '❌' : '⚠️'} {n.text}</p>)}
+          <button type="button" className="btn ghost small" onClick={() => onUse(outfit)}>Usar en el muñeco principal</button>
+        </div>
+      </div>
     </div>
-  ))
+  )
 }
 
 export default function Ropa() {
@@ -195,6 +223,7 @@ export default function Ropa() {
   const [sel, setSel] = useState('top')
   const [haveSel, setHaveSel] = useState('top')
   const topRef = useRef(null)
+  const resultsRef = useRef(null)
   const [ideas, setIdeas] = useState(null)
 
   useEffect(() => {
@@ -209,6 +238,7 @@ export default function Ropa() {
   const style = useMemo(() => bestShirtStyle(outfit, profile, occasion), [outfit, profile, occasion])
   const palette = useMemo(() => personalPalette(profile), [profile])
   const face = faceColors(profile)
+  const person = { skin: face.skin, hair: face.hair, bald: profile.bald, beard: profile.beard, beardColor: face.beard }
   const v = VERDICTS[rating.verdict]
 
   const setColor = (k, id) => {
@@ -220,6 +250,12 @@ export default function Ropa() {
   const setHave = (patch) => { setState((s) => ({ ...s, have: { ...s.have, ...patch } })); setIdeas(null) }
   const haveKeys = GARMENT_ORDER.filter((k) => have[k])
   const findIdeas = () => setIdeas(suggestFromHave(have, profile, occasion))
+  const ideaGroups = ideas && [
+    ...(ideas.fits || !ideas.each.length ? [{ title: 'Todo', ideas: ideas.together }] : []),
+    ...ideas.each.map(({ key, ideas: list }) => ({ title: garmentName(key, have), dot: dotStyle(have, key), ideas: list })),
+  ]
+  // Al pedir ideas, bajar hasta ellas
+  useEffect(() => { if (ideas) resultsRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [ideas])
   const tryOn = (o) => {
     setOutfit(o)
     topRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -246,12 +282,8 @@ export default function Ropa() {
       <div className="ropa-layout" ref={topRef}>
         <section className="panel ropa-figure">
           <OutfitFigure
-            skin={face.skin}
-            hair={face.hair}
-            bald={profile.bald}
-            beard={profile.beard}
-            beardColor={face.beard}
-            colors={Object.fromEntries(GARMENT_ORDER.map((k) => [k, outfit[k] ? hexOf(outfit[k]) : null]))}
+            {...person}
+            colors={figureColors(outfit)}
             seconds={figureSeconds(outfit)}
             topType={outfit.topType}
             shirtOpen={outfit.shirtOpen}
@@ -325,12 +357,8 @@ export default function Ropa() {
         <div className="ropa-layout">
           <div className="ropa-have-figure">
             <OutfitFigure
-              skin={face.skin}
-              hair={face.hair}
-              bald={profile.bald}
-              beard={profile.beard}
-              beardColor={face.beard}
-              colors={Object.fromEntries(GARMENT_ORDER.map((k) => [k, have[k] ? hexOf(have[k]) : null]))}
+              {...person}
+              colors={figureColors(have)}
               seconds={figureSeconds(have)}
               topType={have.topType}
               shirtSleeve={have.shirtSleeve}
@@ -364,33 +392,18 @@ export default function Ropa() {
           </div>
         </div>
         {ideas && (
-          <div className="ropa-results" aria-live="polite">
+          <div className="ropa-results" ref={resultsRef}>
             {ideas.each.length > 0 && (
               <div className={`ropa-verdict ${ideas.fits ? 'bien' : 'mal'}`}>
                 <span className="ropa-verdict-icon">{ideas.fits ? '✅' : '❌'}</span>
                 <div>
                   <strong>{ideas.fits ? 'Lo que tienes combina entre sí' : 'Lo que tienes no combina bien entre sí'}</strong>
-                  {ideas.problems.map((p) => <p key={p.text} className="hint">{p.text}</p>)}
+                  {!ideas.fits && ideas.problems.map((p) => <p key={p.text} className="hint">{p.text}</p>)}
                 </div>
               </div>
             )}
-            {ideas.fits || !ideas.each.length ? (
-              <>
-                <h3>{ideas.each.length ? 'Con todo lo que tienes' : `Con ${yours(haveKeys[0])} ${pieceName(haveKeys[0], have)}`}</h3>
-                <Ideas ideas={ideas.together} have={have} onTry={tryOn} />
-                {ideas.each.length > 0 && (
-                  <details className="ropa-help">
-                    <summary>Ver ideas para cada prenda por separado</summary>
-                    <EachIdeas each={ideas.each} have={have} onTry={tryOn} />
-                  </details>
-                )}
-              </>
-            ) : (
-              <>
-                <p className="hint">Mira qué va con cada prenda y busca en tu armario algo de ese color o parecido. Con ✓ sale lo que ya tienes.</p>
-                <EachIdeas each={ideas.each} have={have} onTry={tryOn} />
-              </>
-            )}
+            <p className="hint">{ideas.each.length > 0 && !ideas.fits ? 'Elige una de tus prendas para ver qué va con ella y busca en tu armario algo de ese color o parecido. ' : ''}Con ✓ sale lo que ya tienes.</p>
+            <IdeasViewer groups={ideaGroups} have={have} person={person} onUse={tryOn} />
           </div>
         )}
       </section>
