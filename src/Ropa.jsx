@@ -164,6 +164,17 @@ function IdeasViewer({ groups, have, person, onUse }) {
   const [index, setIndex] = useState(0)
   const { ideas } = groups[group]
   const { outfit, verdict, score, notes } = ideas[index]
+  // En el computador, las flechas del teclado pasan de una sugerencia a otra
+  useEffect(() => {
+    const onKey = (e) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
+      if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return
+      e.preventDefault()
+      setIndex((i) => Math.max(0, Math.min(ideas.length - 1, i + step)))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [ideas])
   return (
     <div className="ropa-viewer">
       {groups.length > 1 && (
@@ -186,6 +197,7 @@ function IdeasViewer({ groups, have, person, onUse }) {
           <button key={i} type="button" className={i === index ? 'on' : ''} aria-label={`Sugerencia ${i + 1}`} aria-current={i === index || undefined} onClick={() => setIndex(i)}>{i + 1}</button>
         ))}
       </div>
+      <p className="hint ropa-keys">También puedes usar las flechas ← → del teclado.</p>
       <div className="ropa-view">
         <OutfitFigure
           {...person}

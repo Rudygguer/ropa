@@ -132,3 +132,14 @@ input, select, textarea { background: #1f2024; color: var(--texto); border-color
 .ropa-view-info { display: flex; flex-direction: column; align-items: flex-start; gap: 0.7rem; }
 .ropa-view .ropa-parts { flex: none; min-width: 0; flex-direction: column; font-size: 1rem; }
 @media (max-width: 480px) { .ropa-nav .btn span { display: none; } .ropa-view .ropa-parts { font-size: 0.9rem; } }
+.ropa-keys { display: none; }
+@media (min-width: 900px) {
+  .ropa-keys { display: block; text-align: center; }
+  /* Muñeco a la izquierda; botones, números y lista de prendas a la derecha */
+  .ropa-viewer { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: repeat(4, auto) 1fr; column-gap: 1.5rem; }
+  .ropa-viewer > * { grid-column: 2; }
+  .ropa-view { display: contents; }
+  .ropa-view svg { grid-column: 1; grid-row: 1 / span 5; max-height: max(300px, calc(100vh - 17rem)) !important; }
+  .ropa-view-info { grid-column: 2; margin-top: 0.75rem; }
+  .ropa-view .ropa-parts { font-size: 1.1rem; }
+}
