@@ -97,6 +97,33 @@ function silhouettes(key, o) {
   }
 }
 
+/** Desde qué altura del dibujo empieza el segundo color en una prenda de dos colores. */
+const SPLIT = { top: 200, under: 200, outer: 205, bottom: 385, shoes: 495, hat: 56, scarf: 176 }
+
+/** Diseño de una prenda: manchas repartidas o mitad de arriba y mitad de abajo. */
+function TwoTone({ id, garment, base, second }) {
+  if (second.pattern === 'bloques') {
+    return (
+      <pattern id={id} patternUnits="userSpaceOnUse" x="0" y="0" width="240" height="520">
+        <rect width="240" height="520" fill={base} />
+        <rect y={SPLIT[garment]} width="240" height="520" fill={second.hex} />
+      </pattern>
+    )
+  }
+  return (
+    <pattern id={id} patternUnits="userSpaceOnUse" width="46" height="46" patternTransform={['shoes', 'hat', 'scarf'].includes(garment) ? 'scale(0.55)' : undefined}>
+      <rect width="46" height="46" fill={base} />
+      <g fill={second.hex}>
+        <path d="M5 9 Q8 2 16 4 Q24 3 22 11 Q24 18 15 17 Q10 21 6 16 Q2 13 5 9 Z" />
+        <path d="M30 20 Q35 15 40 20 Q45 25 41 31 Q38 37 32 33 Q25 32 27 26 Q26 22 30 20 Z" />
+        <path d="M10 30 Q15 26 19 31 Q23 37 17 41 Q11 45 7 39 Q4 34 10 30 Z" />
+        <path d="M33 4 Q38 2 39 7 Q38 11 34 10 Q30 8 33 4 Z" />
+        <path d="M26 40 Q30 38 31 42 Q29 45 26 44 Q23 42 26 40 Z" />
+      </g>
+    </pattern>
+  )
+}
+
 function Garment({ id, label, ghost, onSelect, children }) {
   return (
     <g data-garment={id} onClick={() => onSelect?.(id)} style={{ cursor: 'pointer' }} opacity={ghost ? 0.3 : undefined}>
@@ -123,6 +150,7 @@ export default function OutfitFigure({
   beard = 'ninguna',
   beardColor,
   colors = {},
+  seconds = {}, // prendas de dos colores: { top: { hex, pattern: 'manchas' | 'bloques' } }
   topType = 'camisa',
   shirtOpen = true, // con topType 'ambas': camisa abierta o cerrada
   shirtSleeve = 'larga', // manga de la camisa: 'larga' o 'corta'
@@ -172,6 +200,9 @@ export default function OutfitFigure({
   }
 
   const maskId = 'hl' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  // Relleno de cada prenda: su color, o un diseño con sus dos colores
+  const fillId = (k) => `${maskId}-${k}`
+  const f = Object.fromEntries(Object.keys(c).map((k) => [k, c[k] && seconds[k] ? `url(#${fillId(k)})` : c[k]]))
   const showHL = selected && (['top', 'bottom', 'shoes'].includes(selected) || c[selected])
 
   const hl = showHL ? silhouettes(selected, { topType, outerType, open, short }) : []
@@ -196,6 +227,9 @@ export default function OutfitFigure({
       strokeLinejoin="round"
       strokeLinecap="round"
     >
+      <defs>
+        {Object.keys(c).filter((k) => c[k] && seconds[k]).map((k) => <TwoTone key={k} id={fillId(k)} garment={k} base={c[k]} second={seconds[k]} />)}
+      </defs>
       {/* Sombra en el suelo */}
       <ellipse cx="120" cy="506" rx="78" ry="8" fill="#000" opacity="0.12" />
 
@@ -209,7 +243,7 @@ export default function OutfitFigure({
 
       {/* Pantalón */}
       <Garment id="bottom" label={labels.bottom} ghost={ghostEmpty && !colors.bottom} onSelect={onSelect}>
-        <path d={P.pants} fill={c.bottom} stroke={bot.line} strokeWidth={sw} />
+        <path d={P.pants} fill={f.bottom} stroke={bot.line} strokeWidth={sw} />
         <path d="M120 270 L120 322" stroke={bot.line} strokeWidth="1.2" fill="none" />
         <path d="M84 270 Q86 286 98 290 M156 270 Q154 286 142 290" stroke={bot.line} strokeWidth="1.1" fill="none" opacity="0.8" />
         <path d="M92 380 Q96 386 100 382 M140 382 Q144 386 148 380" stroke={bot.fold} strokeWidth="2" fill="none" />
@@ -218,7 +252,7 @@ export default function OutfitFigure({
 
       {/* Zapatos */}
       <Garment id="shoes" label={labels.shoes} ghost={ghostEmpty && !colors.shoes} onSelect={onSelect}>
-        <Pair d={P.shoe} fill={c.shoes} stroke={sh.line} strokeWidth={sw} />
+        <Pair d={P.shoe} fill={f.shoes} stroke={sh.line} strokeWidth={sw} />
         <Pair d="M53 498 L116 498" stroke={sh.line} strokeWidth="2.4" fill="none" />
         <Pair d="M66 488 Q72 485 80 486" stroke={sh.hi} strokeWidth="2.2" fill="none" />
       </Garment>
@@ -226,7 +260,7 @@ export default function OutfitFigure({
       {/* Camiseta debajo de la camisa abierta */}
       {open && (
         <Garment id="under" label={labels.under} ghost={ghostEmpty && !colors.under} onSelect={onSelect}>
-          <path d={P.torso} fill={c.under} stroke={und.line} strokeWidth={sw} />
+          <path d={P.torso} fill={f.under} stroke={und.line} strokeWidth={sw} />
           <path d="M106 126 Q120 135 134 126" stroke={und.line} strokeWidth="4.5" fill="none" />
           <path d="M106 126 Q120 135 134 126" stroke={und.fold} strokeWidth="2.5" fill="none" />
         </Garment>
@@ -235,9 +269,9 @@ export default function OutfitFigure({
 
       {/* Camisa / camiseta */}
       <Garment id="top" label={labels.top} ghost={ghostEmpty && !colors.top} onSelect={onSelect}>
-        {open ? <Pair d={P.shirtOpen} fill={c.top} stroke={top.line} strokeWidth={sw} /> : <path d={P.torso} fill={c.top} stroke={top.line} strokeWidth={sw} />}
+        {open ? <Pair d={P.shirtOpen} fill={f.top} stroke={top.line} strokeWidth={sw} /> : <path d={P.torso} fill={f.top} stroke={top.line} strokeWidth={sw} />}
         <path d="M84 200 Q90 232 86 262 M156 200 Q150 232 154 262" stroke={top.fold} strokeWidth="1.6" fill="none" />
-        <Pair d={short ? P.sleeveShort : P.sleeveLong} fill={c.top} stroke={top.line} strokeWidth={sw} />
+        <Pair d={short ? P.sleeveShort : P.sleeveLong} fill={f.top} stroke={top.line} strokeWidth={sw} />
         {tee ? (
           <>
             <path d="M106 126 Q120 135 134 126" stroke={top.line} strokeWidth="4.5" fill="none" />
@@ -250,7 +284,7 @@ export default function OutfitFigure({
             {[152, 178, 204, 230, 256].map((y) => (
               <circle key={y} cx={open ? 138 : 123.5} cy={y} r="1.8" fill={top.fold} stroke={top.line} strokeWidth="0.8" />
             ))}
-            <Pair d={open ? P.shirtOpenCollar : P.shirtCollar} fill={c.top} stroke={top.line} strokeWidth={sw} />
+            <Pair d={open ? P.shirtOpenCollar : P.shirtCollar} fill={f.top} stroke={top.line} strokeWidth={sw} />
             <Pair d={short ? 'M46 194 Q57 199 69 194' : 'M38 278 L55 282'} stroke={top.line} strokeWidth="1.2" fill="none" />
             <path d="M58 180 Q62 196 60 210" stroke={top.fold} strokeWidth="1.4" fill="none" />
           </>
@@ -260,7 +294,7 @@ export default function OutfitFigure({
       {/* Camisa cerrada: la camiseta apenas se asoma en el cuello */}
       {layered && !open && (
         <Garment id="under" label={labels.under} ghost={ghostEmpty && !colors.under} onSelect={onSelect}>
-          <path d={P.teeNeck} fill={c.under} stroke={und.line} strokeWidth="1.2" />
+          <path d={P.teeNeck} fill={f.under} stroke={und.line} strokeWidth="1.2" />
         </Garment>
       )}
 
@@ -269,35 +303,35 @@ export default function OutfitFigure({
       {/* Chaqueta, buso o suéter */}
       {jacket && (
         <Garment id="outer" label={labels.outer} onSelect={onSelect}>
-          <Pair d={P.jacketBody} fill={c.outer} stroke={t(c.outer).line} strokeWidth={sw} />
+          <Pair d={P.jacketBody} fill={f.outer} stroke={t(c.outer).line} strokeWidth={sw} />
           <Pair d={P.jacketLapel} fill={t(c.outer).fold} stroke={t(c.outer).line} strokeWidth="1.3" />
           <Pair d="M72 236 L96 236" stroke={t(c.outer).line} strokeWidth="1.4" fill="none" />
           <Pair d="M66 152 L82 150" stroke={t(c.outer).line} strokeWidth="1.2" fill="none" />
           <circle cx="110" cy="262" r="2.4" fill={t(c.outer).hi} stroke={t(c.outer).line} strokeWidth="0.8" />
-          <Pair d={P.jacketSleeve} fill={c.outer} stroke={t(c.outer).line} strokeWidth={sw} />
+          <Pair d={P.jacketSleeve} fill={f.outer} stroke={t(c.outer).line} strokeWidth={sw} />
           <Pair d="M38 270 Q48 274 58 272" stroke={t(c.outer).line} strokeWidth="1.1" fill="none" />
           <Pair d="M55 190 Q58 206 56 222" stroke={t(c.outer).fold} strokeWidth="1.6" fill="none" />
         </Garment>
       )}
       {sweater && (
         <Garment id="outer" label={labels.outer} onSelect={onSelect}>
-          <path d={P.sweaterBody} fill={c.outer} stroke={t(c.outer).line} strokeWidth={sw} />
+          <path d={P.sweaterBody} fill={f.outer} stroke={t(c.outer).line} strokeWidth={sw} />
           <path d="M59 282 Q120 290 182 282" stroke={t(c.outer).line} strokeWidth="1.2" fill="none" />
           {Array.from({ length: 21 }, (_, i) => 64 + i * 5.6).map((x) => (
             <path key={x} d={`M${x} ${283 + Math.abs(120 - x) * -0.02} l0 ${10}`} stroke={t(c.outer).fold} strokeWidth="1.2" />
           ))}
           <path d="M86 196 Q92 236 88 270 M154 196 Q148 236 152 270" stroke={t(c.outer).fold} strokeWidth="1.6" fill="none" />
-          <Pair d={P.sweaterSleeve} fill={c.outer} stroke={t(c.outer).line} strokeWidth={sw} />
+          <Pair d={P.sweaterSleeve} fill={f.outer} stroke={t(c.outer).line} strokeWidth={sw} />
           <Pair d="M37 272 Q47 277 58 275" stroke={t(c.outer).line} strokeWidth="1.2" fill="none" />
           <path d="M105 125 Q120 138 135 125" stroke={t(c.outer).line} strokeWidth="6" fill="none" />
           <path d="M105 125 Q120 138 135 125" stroke={t(c.outer).fold} strokeWidth="4" fill="none" />
-          {!tee && <Pair d="M108 118 L102 136 L118 133 Z" fill={c.top} stroke={top.line} strokeWidth="1.3" />}
+          {!tee && <Pair d="M108 118 L102 136 L118 133 Z" fill={f.top} stroke={top.line} strokeWidth="1.3" />}
           {buso && (
             <>
-              <path d={P.busoHood} fill={c.outer} stroke={t(c.outer).line} strokeWidth={sw} />
+              <path d={P.busoHood} fill={f.outer} stroke={t(c.outer).line} strokeWidth={sw} />
               <path d="M97 132 Q108 145 120 146 Q132 145 143 132" stroke={t(c.outer).fold} strokeWidth="2" fill="none" />
               <path d="M112 150 L111 178 M128 150 L129 174" stroke={t(c.outer).line} strokeWidth="2" fill="none" />
-              <path d={P.busoPocket} fill={t(c.outer).fold} stroke={t(c.outer).line} strokeWidth="1.3" />
+              <path d={P.busoPocket} fill={seconds.outer ? f.outer : t(c.outer).fold} stroke={t(c.outer).line} strokeWidth="1.3" />
             </>
           )}
         </Garment>
@@ -306,10 +340,10 @@ export default function OutfitFigure({
       {/* Bufanda */}
       {c.scarf && (
         <Garment id="scarf" label={labels.scarf} onSelect={onSelect}>
-          <path d={P.scarfTail} fill={c.scarf} stroke={t(c.scarf).line} strokeWidth={sw} />
+          <path d={P.scarfTail} fill={f.scarf} stroke={t(c.scarf).line} strokeWidth={sw} />
           <path d="M126 160 L143 158 M127 186 L145 184" stroke={t(c.scarf).fold} strokeWidth="2.2" />
           <path d="M131 217 L130.5 224 M135.5 216.5 L135 224 M140 216 L140 223 M144.5 215.5 L145 222" stroke={t(c.scarf).line} strokeWidth="1.6" />
-          <path d={P.scarfBand} fill={c.scarf} stroke={t(c.scarf).line} strokeWidth={sw} />
+          <path d={P.scarfBand} fill={f.scarf} stroke={t(c.scarf).line} strokeWidth={sw} />
           <path d="M100 124 Q120 133 140 124" stroke={t(c.scarf).fold} strokeWidth="1.8" fill="none" />
         </Garment>
       )}
@@ -349,11 +383,11 @@ export default function OutfitFigure({
       {/* Gorro */}
       {c.hat && (
         <Garment id="hat" label={labels.hat} onSelect={onSelect}>
-          <path d={P.beanie} fill={c.hat} stroke={t(c.hat).line} strokeWidth={sw} />
+          <path d={P.beanie} fill={f.hat} stroke={t(c.hat).line} strokeWidth={sw} />
           {[100, 110, 120, 130, 140].map((x) => (
             <path key={x} d={`M${x} ${36 + Math.abs(120 - x) * 0.25} Q${x + (x - 120) * 0.1} 48 ${x + (x - 120) * 0.12} 58`} stroke={t(c.hat).fold} strokeWidth="1.3" fill="none" />
           ))}
-          <rect x="85" y="56" width="70" height="14" rx="6" fill={c.hat} stroke={t(c.hat).line} strokeWidth={sw} />
+          <rect x="85" y="56" width="70" height="14" rx="6" fill={f.hat} stroke={t(c.hat).line} strokeWidth={sw} />
           {Array.from({ length: 11 }, (_, i) => 91 + i * 5.8).map((x) => (
             <path key={x} d={`M${x} 59 l0 8`} stroke={t(c.hat).fold} strokeWidth="1.2" />
           ))}

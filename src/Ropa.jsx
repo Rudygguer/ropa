@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import OutfitFigure from './components/OutfitFigure.jsx'
 import {
   CLOTHES, GARMENTS, GARMENT_ORDER, OPTIONS, OCCASIONS, SKIN_TONES, HAIR_COLORS, UNDERTONES, BEARDS, VERDICTS,
-  DEFAULT_PROFILE, DEFAULT_OUTFIT, EMPTY_HAVE, OUTER_TYPES, colorInfo, faceColors, rateOutfit, suggest, suggestFromHave, garmentsFor, changeTopType, migrateOutfit, bestShirtStyle, owns, personalPalette, beltFor,
+  DEFAULT_PROFILE, DEFAULT_OUTFIT, EMPTY_HAVE, OUTER_TYPES, PATTERNS, secondOf, colorInfo, faceColors, rateOutfit, suggest, suggestFromHave, garmentsFor, changeTopType, migrateOutfit, bestShirtStyle, owns, personalPalette, beltFor,
 } from './engine/outfit.js'
 
 const KEY = 'ropa.v1'
@@ -31,12 +31,28 @@ const garmentName = (k, outfit) => {
   return GARMENTS[k].name
 }
 
+/** Color de una prenda en palabras: "negro", "negro con manchas en blanco" o "negro y blanco". */
+const colorText = (o, k) => {
+  const two = secondOf(o, k)
+  if (!two) return nameOf(o[k])
+  return two.pattern === 'manchas' ? `${nameOf(o[k])} con manchas en ${nameOf(two.color)}` : `${nameOf(o[k])} y ${nameOf(two.color)}`
+}
+/** Fondo del puntico de color; partido en dos si la prenda tiene dos colores. */
+const dotStyle = (o, k) => {
+  const two = secondOf(o, k)
+  return { background: two ? `linear-gradient(135deg, ${hexOf(o[k])} 50%, ${hexOf(two.color)} 50%)` : hexOf(o[k]) }
+}
+/** Segundos colores para el muñeco. */
+const figureSeconds = (o) => Object.fromEntries(GARMENT_ORDER.map((k) => [k, secondOf(o, k)]).filter(([, t]) => t).map(([k, t]) => [k, { hex: hexOf(t.color), pattern: t.pattern }]))
+/** Copia de `two` sin la prenda k. */
+const withoutTwo = (o, k) => Object.fromEntries(Object.entries(o.two || {}).filter(([x]) => x !== k))
+
 /** Fila de cuadritos con los colores de un outfit. */
 function Swatches({ outfit }) {
   return (
     <span className="ropa-sw">
       {GARMENT_ORDER.filter((k) => outfit[k]).map((k) => (
-        <span key={k} className="ropa-dot" style={{ background: hexOf(outfit[k]) }} title={`${garmentName(k, outfit)}: ${nameOf(outfit[k])}`} />
+        <span key={k} className="ropa-dot" style={dotStyle(outfit, k)} title={`${garmentName(k, outfit)}: ${colorText(outfit, k)}`} />
       ))}
     </span>
   )
@@ -54,6 +70,8 @@ function Chip({ id, on, onClick, label }) {
 /** Pestañas de prendas con sus tipos y colores. Lo usan el muñeco principal y "Tengo esto". */
 function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onAdd, emptyText }) {
   const current = outfit[sel]
+  const two = current && sel !== 'belt' ? outfit.two?.[sel] : null
+  const setTwo = (patch) => onPatch({ two: { ...outfit.two, [sel]: { color: current === 'blanco' ? 'negro' : 'blanco', ...two, ...patch } } })
   const setType = (id) => {
     if (sel === 'outer') return onPatch({ outerType: id, ...(onAdd && !current ? { outer: OPTIONS.outer[0] } : null) })
     onPatch(changeTopType(outfit, id, Boolean(onAdd)))
@@ -66,15 +84,15 @@ function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onA
       <div className="ropa-garments" role="tablist" aria-label="Prenda">
         {garmentsFor(outfit).map((k) => (
           <button key={k} type="button" role="tab" aria-selected={sel === k} className={`ropa-garment${sel === k ? ' on' : ''}`} onClick={() => onSelect(k)}>
-            <span className={`ropa-dot${outfit[k] ? '' : ' none'}`} style={outfit[k] ? { background: hexOf(outfit[k]) } : null} />
+            <span className={`ropa-dot${outfit[k] ? '' : ' none'}`} style={outfit[k] ? dotStyle(outfit, k) : null} />
             {garmentName(k, outfit)}
           </button>
         ))}
       </div>
       <div className="ropa-editor">
         <div className="row-between">
-          <strong>{garmentName(sel, outfit)}: {current ? nameOf(current) : emptyText}</strong>
-          {canRemove(sel) && current && <button type="button" className="btn ghost small" onClick={() => onPatch({ [sel]: null })}>Quitar</button>}
+          <strong>{garmentName(sel, outfit)}: {current ? colorText(outfit, sel) : emptyText}</strong>
+          {canRemove(sel) && current && <button type="button" className="btn ghost small" onClick={() => onPatch({ [sel]: null, two: withoutTwo(outfit, sel) })}>Quitar</button>}
           {onAdd && canRemove(sel) && !current && <button type="button" className="btn small" onClick={() => onAdd(sel)}>Ponérmela</button>}
         </div>
         {types && (
@@ -103,6 +121,15 @@ function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onA
             <p className="hint">La camisa va encima de la camiseta. Elige el color de cada una en los botones Camisa y Camiseta.{onAdd ? '' : ' En las ideas te digo si es mejor llevarla abierta o cerrada.'}</p>
           </>
         )}
+        {current && sel !== 'belt' && (
+          <div className="seg wrap" role="group" aria-label="Diseño de la prenda">
+            <button type="button" className={two ? '' : 'on'} onClick={() => onPatch({ two: withoutTwo(outfit, sel) })}>Un color</button>
+            {Object.entries(PATTERNS).map(([id, label]) => (
+              <button key={id} type="button" className={two?.pattern === id ? 'on' : ''} onClick={() => setTwo({ pattern: id })}>{label}</button>
+            ))}
+          </div>
+        )}
+        {two && <strong>Color principal</strong>}
         <div className="ropa-chips">
           {OPTIONS[sel].map((id) => <Chip key={id} id={id} on={current === id} onClick={() => onColor(sel, id)} />)}
           <label className="ropa-chip custom" title="Cualquier otro tono">
@@ -110,6 +137,18 @@ function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onA
             <span>Otro tono</span>
           </label>
         </div>
+        {two && (
+          <>
+            <strong>{two.pattern === 'manchas' ? 'Color de las manchas' : 'Segundo color'}</strong>
+            <div className="ropa-chips" role="group" aria-label="Segundo color">
+              {CLOTHES.map((c) => <Chip key={c.id} id={c.id} on={two.color === c.id} onClick={() => setTwo({ color: c.id })} />)}
+              <label className="ropa-chip custom" title="Cualquier otro tono">
+                <input type="color" value={hexOf(two.color)} onChange={(e) => setTwo({ color: e.target.value })} />
+                <span>Otro tono</span>
+              </label>
+            </div>
+          </>
+        )}
       </div>
     </>
   )
@@ -124,8 +163,8 @@ function Ideas({ ideas, have, onTry }) {
           <span className="ropa-parts">
             {GARMENT_ORDER.filter((k) => r.outfit[k]).map((k) => (
               <span key={k} className={`ropa-part${owns(have, r.outfit, k) ? ' mine' : ''}`}>
-                <span className="ropa-dot big" style={{ background: hexOf(r.outfit[k]) }} />
-                {garmentName(k, r.outfit)} {nameOf(r.outfit[k])}{k === 'top' && r.outfit.topType === 'ambas' ? (r.outfit.shirtOpen ? ' (abierta)' : ' (cerrada)') : ''}{owns(have, r.outfit, k) ? ' ✓' : ''}
+                <span className="ropa-dot big" style={dotStyle(r.outfit, k)} />
+                {garmentName(k, r.outfit)} {colorText(r.outfit, k)}{k === 'top' && r.outfit.topType === 'ambas' ? (r.outfit.shirtOpen ? ' (abierta)' : ' (cerrada)') : ''}{owns(have, r.outfit, k) ? ' ✓' : ''}
               </span>
             ))}
           </span>
@@ -138,7 +177,7 @@ function Ideas({ ideas, have, onTry }) {
 }
 
 const yours = (k) => (k === 'shoes' ? 'tus' : 'tu')
-const pieceName = (k, have) => `${garmentName(k, have).toLowerCase()} ${nameOf(have[k])}`
+const pieceName = (k, have) => `${garmentName(k, have).toLowerCase()} ${colorText(have, k)}`
 
 /** Un grupo de ideas por cada prenda que la persona tiene. */
 function EachIdeas({ each, have, onTry }) {
@@ -189,7 +228,7 @@ export default function Ropa() {
     const keys = ['top', 'bottom', 'outer']
     const k = keys[Math.floor(Math.random() * keys.length)]
     const opts = OPTIONS[k]
-    const base = occasion === 'formal' || occasion === 'trabajo' ? { ...outfit, ...changeTopType(outfit, 'camisa', true) } : outfit
+    const base = occasion === 'formal' || occasion === 'trabajo' ? { ...outfit, ...changeTopType(outfit, 'camisa', true), two: withoutTwo(outfit, k) } : { ...outfit, two: withoutTwo(outfit, k) }
     const list = suggest({ [k]: opts[Math.floor(Math.random() * opts.length)] }, profile, occasion, base)
     if (list.length) setOutfit(list[Math.floor(Math.random() * list.length)].outfit)
   }
@@ -213,6 +252,7 @@ export default function Ropa() {
             beard={profile.beard}
             beardColor={face.beard}
             colors={Object.fromEntries(GARMENT_ORDER.map((k) => [k, outfit[k] ? hexOf(outfit[k]) : null]))}
+            seconds={figureSeconds(outfit)}
             topType={outfit.topType}
             shirtOpen={outfit.shirtOpen}
             shirtSleeve={outfit.shirtSleeve}
@@ -291,6 +331,7 @@ export default function Ropa() {
               beard={profile.beard}
               beardColor={face.beard}
               colors={Object.fromEntries(GARMENT_ORDER.map((k) => [k, have[k] ? hexOf(have[k]) : null]))}
+              seconds={figureSeconds(have)}
               topType={have.topType}
               shirtSleeve={have.shirtSleeve}
               outerType={have.outerType}

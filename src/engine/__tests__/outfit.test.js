@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rateOutfit, suggest, suggestFromHave, EMPTY_HAVE, changeTopType, migrateOutfit, bestShirtStyle, owns, personalPalette, personalContrast, personalFit, colorInfo, beltFor, DEFAULT_OUTFIT, DEFAULT_PROFILE } from '../outfit.js'
+import { rateOutfit, suggest, suggestFromHave, EMPTY_HAVE, changeTopType, migrateOutfit, bestShirtStyle, secondOf, owns, personalPalette, personalContrast, personalFit, colorInfo, beltFor, DEFAULT_OUTFIT, DEFAULT_PROFILE } from '../outfit.js'
 
 const kinds = (r) => r.notes.map((n) => n.kind)
 
@@ -51,11 +51,11 @@ describe('persona', () => {
 })
 
 describe('sugerencias', () => {
-  it('respeta la prenda fija y da 5 opciones distintas', () => {
+  it('respeta la prenda fija y da 10 opciones distintas', () => {
     const s = suggest({ bottom: 'beige' }, DEFAULT_PROFILE, 'trabajo')
-    expect(s).toHaveLength(5)
+    expect(s).toHaveLength(10)
     expect(s.every((x) => x.outfit.bottom === 'beige')).toBe(true)
-    expect(new Set(s.map((x) => x.outfit.top)).size).toBe(5)
+    expect(new Set(s.map((x) => x.outfit.top)).size).toBe(10)
     expect(s[0].score).toBeGreaterThanOrEqual(80)
   })
   it('el cinturón sigue a los zapatos', () => {
@@ -71,7 +71,7 @@ describe('tengo varias prendas', () => {
   it('con una sola prenda da ideas solo para ella', () => {
     const r = suggestFromHave({ ...EMPTY_HAVE, bottom: 'jean' })
     expect(r.each).toEqual([])
-    expect(r.together).toHaveLength(5)
+    expect(r.together).toHaveLength(10)
   })
   it('si combinan, todas las ideas usan todo lo que tiene', () => {
     const r = suggestFromHave({ ...EMPTY_HAVE, top: 'blanco', bottom: 'azul-marino', shoes: 'cafe' })
@@ -85,7 +85,7 @@ describe('tengo varias prendas', () => {
     expect(r.problems.length).toBeGreaterThan(0)
     expect(r.each.map((e) => e.key)).toEqual(['top', 'bottom', 'shoes'])
     for (const { key, ideas } of r.each) {
-      expect(ideas).toHaveLength(5)
+      expect(ideas).toHaveLength(10)
       expect(ideas.every((i) => i.outfit[key] === { top: 'azul-marino', bottom: 'negro', shoes: 'camel' }[key])).toBe(true)
       expect(ideas[0].verdict).toBe('bien')
     }
@@ -165,5 +165,51 @@ describe('manga corta y buso', () => {
     expect(formal.fits).toBe(false)
     expect(formal.each.find((e) => e.key === 'top').ideas.every((i) => i.outfit.outerType === 'chaqueta')).toBe(true)
     expect(formal.each.find((e) => e.key === 'outer').ideas.every((i) => i.outfit.shirtSleeve === 'larga' && !owns(have, i.outfit, 'top'))).toBe(true)
+  })
+})
+
+describe('diez ideas', () => {
+  it('da 10 distintas aunque ya tenga camisa, pantalón y zapatos, o camisa y camiseta', () => {
+    for (const have of [{ top: 'blanco', bottom: 'azul-marino', shoes: 'cafe' }, { topType: 'ambas', top: 'azul-marino', bottom: 'beige' }]) {
+      const { together } = suggestFromHave({ ...EMPTY_HAVE, ...have })
+      expect(together).toHaveLength(10)
+      expect(new Set(together.map((i) => JSON.stringify(i.outfit))).size).toBe(10)
+    }
+  })
+})
+
+describe('manchas y dos colores', () => {
+  const spots = { ...DEFAULT_OUTFIT, top: 'negro', bottom: 'jean', shoes: 'blanco', belt: null, two: { top: { color: 'blanco', pattern: 'manchas' } } }
+  const has = (r, re, kind) => r.notes.some((n) => re.test(n.text) && n.kind === kind)
+  it('una prenda con manchas combina y reconoce el color repetido', () => {
+    const r = rateOutfit(spots)
+    expect(r.verdict).toBe('bien')
+    expect(has(r, /manchas de la camisa/, 'ok')).toBe(true)
+    expect(has(r, /blanco de la camisa se repite en los zapatos/, 'ok')).toBe(true)
+  })
+  it('dos prendas con manchas compiten; en formal van lisas', () => {
+    const r = rateOutfit({ ...spots, two: { ...spots.two, bottom: { color: 'negro', pattern: 'manchas' } } })
+    expect(has(r, /compiten/, 'warn')).toBe(true)
+    expect(has(rateOutfit(spots, DEFAULT_PROFILE, 'formal'), /lisas/, 'warn')).toBe(true)
+  })
+  it('el segundo color cuenta como color llamativo', () => {
+    const plain = { ...DEFAULT_OUTFIT, top: 'rojo', bottom: 'jean', scarf: 'mostaza' }
+    expect(rateOutfit({ ...plain, two: { top: { color: 'azul-rey', pattern: 'bloques' } } }).score).toBeLessThan(rateOutfit(plain).score)
+  })
+  it('el segundo color sigue a la camiseta al cambiar de tipo', () => {
+    const t = { color: 'blanco', pattern: 'manchas' }
+    const both = { ...DEFAULT_OUTFIT, topType: 'camiseta', top: 'negro', two: { top: t } }
+    const o = { ...both, ...changeTopType(both, 'ambas', true) }
+    expect(secondOf(o, 'under')).toEqual(t)
+    expect(secondOf(o, 'top')).toBe(null)
+    expect(secondOf({ ...o, ...changeTopType(o, 'camiseta') }, 'top')).toEqual(t)
+    expect(secondOf({ ...o, ...changeTopType(o, 'camisa') }, 'top')).toBe(null)
+  })
+  it('las ideas conservan el diseño de lo que tiene y proponen lo demás liso', () => {
+    const have = { ...EMPTY_HAVE, top: 'negro', bottom: 'jean', two: { top: { color: 'blanco', pattern: 'manchas' } } }
+    const r = suggestFromHave(have)
+    expect(r.fits).toBe(true)
+    expect(r.together.every(({ outfit: o }) => owns(have, o, 'top') && secondOf(o, 'top') && !secondOf(o, 'bottom'))).toBe(true)
+    expect(r.each.find((e) => e.key === 'bottom').ideas.every((i) => !secondOf(i.outfit, 'top') && !owns(have, i.outfit, 'top'))).toBe(true)
   })
 })
