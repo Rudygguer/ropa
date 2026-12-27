@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import OutfitFigure from './components/OutfitFigure.jsx'
 import {
   CLOTHES, GARMENTS, GARMENT_ORDER, OPTIONS, OCCASIONS, SKIN_TONES, HAIR_COLORS, UNDERTONES, BEARDS, VERDICTS,
-  DEFAULT_PROFILE, DEFAULT_OUTFIT, EMPTY_HAVE, OUTER_TYPES, PATTERNS, secondOf, colorInfo, faceColors, rateOutfit, suggest, suggestFromHave, garmentsFor, changeTopType, migrateOutfit, bestShirtStyle, owns, personalPalette, beltFor,
+  DEFAULT_PROFILE, DEFAULT_OUTFIT, EMPTY_HAVE, OUTER_TYPES, PATTERNS, MAX_SPOTS, secondOf, extraColors, colorInfo, faceColors, rateOutfit, suggest, suggestFromHave, garmentsFor, changeTopType, migrateOutfit, bestShirtStyle, owns, personalPalette, beltFor,
 } from './engine/outfit.js'
 
 const KEY = 'ropa.v1'
@@ -31,19 +31,21 @@ const garmentName = (k, outfit) => {
   return GARMENTS[k].name
 }
 
-/** Color de una prenda en palabras: "negro", "negro con manchas en blanco" o "negro y blanco". */
+/** Color de una prenda en palabras: "negro", "negro con manchas en blanco y rojo" o "negro y blanco". */
 const colorText = (o, k) => {
-  const two = secondOf(o, k)
-  if (!two) return nameOf(o[k])
-  return two.pattern === 'manchas' ? `${nameOf(o[k])} con manchas en ${nameOf(two.color)}` : `${nameOf(o[k])} y ${nameOf(two.color)}`
+  const extra = extraColors(o, k).map(nameOf)
+  if (!extra.length) return nameOf(o[k])
+  const list = extra.length > 1 ? `${extra.slice(0, -1).join(', ')} y ${extra.at(-1)}` : extra[0]
+  return secondOf(o, k).pattern === 'manchas' ? `${nameOf(o[k])} con manchas en ${list}` : `${nameOf(o[k])} y ${list}`
 }
-/** Fondo del puntico de color; partido en dos si la prenda tiene dos colores. */
+/** Fondo del puntico de color; partido en franjas si la prenda tiene varios colores. */
 const dotStyle = (o, k) => {
-  const two = secondOf(o, k)
-  return { background: two ? `linear-gradient(135deg, ${hexOf(o[k])} 50%, ${hexOf(two.color)} 50%)` : hexOf(o[k]) }
+  const all = [o[k], ...extraColors(o, k)].map(hexOf)
+  const step = 100 / all.length
+  return { background: all.length > 1 ? `linear-gradient(135deg, ${all.map((c, i) => `${c} ${i * step}% ${(i + 1) * step}%`).join(', ')})` : all[0] }
 }
-/** Segundos colores para el muñeco. */
-const figureSeconds = (o) => Object.fromEntries(GARMENT_ORDER.map((k) => [k, secondOf(o, k)]).filter(([, t]) => t).map(([k, t]) => [k, { hex: hexOf(t.color), pattern: t.pattern }]))
+/** Colores adicionales para el muñeco. */
+const figureSeconds = (o) => Object.fromEntries(GARMENT_ORDER.filter((k) => secondOf(o, k)).map((k) => [k, { hexes: extraColors(o, k).map(hexOf), pattern: secondOf(o, k).pattern }]))
 /** Color principal de cada prenda para el muñeco. */
 const figureColors = (o) => Object.fromEntries(GARMENT_ORDER.map((k) => [k, o[k] ? hexOf(o[k]) : null]))
 /** Copia de `two` sin la prenda k. */
@@ -74,6 +76,16 @@ function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onA
   const current = outfit[sel]
   const two = current && sel !== 'belt' ? outfit.two?.[sel] : null
   const setTwo = (patch) => onPatch({ two: { ...outfit.two, [sel]: { color: current === 'blanco' ? 'negro' : 'blanco', ...two, ...patch } } })
+  // Colores de las manchas: el primero va en `color` y los demás en `more`
+  const [spot, setSpot] = useState(0)
+  const spots = two ? (two.pattern === 'manchas' ? [two.color, ...(two.more || [])] : [two.color]) : []
+  const active = Math.min(spot, spots.length - 1)
+  const setSpots = ([color, ...more]) => setTwo(two.pattern === 'manchas' ? { color, more } : { color })
+  const paintSpot = (id) => setSpots(spots.map((c, i) => (i === active ? id : c)))
+  const addSpot = () => {
+    setSpots([...spots, ['blanco', 'gris', 'rojo', 'azul-rey', 'beige'].find((c) => c !== current && !spots.includes(c))])
+    setSpot(spots.length)
+  }
   const setType = (id) => {
     if (sel === 'outer') return onPatch({ outerType: id, ...(onAdd && !current ? { outer: OPTIONS.outer[0] } : null) })
     onPatch(changeTopType(outfit, id, Boolean(onAdd)))
@@ -141,11 +153,23 @@ function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onA
         </div>
         {two && (
           <>
-            <strong>{two.pattern === 'manchas' ? 'Color de las manchas' : 'Segundo color'}</strong>
+            <strong>{two.pattern === 'manchas' ? 'Colores de las manchas' : 'Segundo color'}</strong>
+            {two.pattern === 'manchas' && (
+              <div className="ropa-spots" role="group" aria-label="Colores de las manchas">
+                {spots.map((c, i) => (
+                  <span key={i} className={`ropa-spot${i === active ? ' on' : ''}`}>
+                    <button type="button" aria-pressed={i === active} onClick={() => setSpot(i)}><span className="ropa-dot big" style={{ background: hexOf(c) }} />{nameOf(c)}</button>
+                    {spots.length > 1 && <button type="button" aria-label={`Quitar mancha ${nameOf(c)}`} onClick={() => { setSpots(spots.filter((_, j) => j !== i)); setSpot(0) }}>✕</button>}
+                  </span>
+                ))}
+                {spots.length < MAX_SPOTS && <button type="button" className="btn small" onClick={addSpot}>+ Agregar color</button>}
+              </div>
+            )}
+            {spots.length > 1 && <p className="hint">Toca una mancha de arriba y elige aquí su color:</p>}
             <div className="ropa-chips" role="group" aria-label="Segundo color">
-              {CLOTHES.map((c) => <Chip key={c.id} id={c.id} on={two.color === c.id} onClick={() => setTwo({ color: c.id })} />)}
+              {CLOTHES.map((c) => <Chip key={c.id} id={c.id} on={spots[active] === c.id} onClick={() => paintSpot(c.id)} />)}
               <label className="ropa-chip custom" title="Cualquier otro tono">
-                <input type="color" value={hexOf(two.color)} onChange={(e) => setTwo({ color: e.target.value })} />
+                <input type="color" value={hexOf(spots[active])} onChange={(e) => paintSpot(e.target.value)} />
                 <span>Otro tono</span>
               </label>
             </div>

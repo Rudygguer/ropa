@@ -143,3 +143,8 @@ input, select, textarea { background: #1f2024; color: var(--texto); border-color
   .ropa-view-info { grid-column: 2; margin-top: 0.75rem; }
   .ropa-view .ropa-parts { font-size: 1.1rem; }
 }
+.ropa-spots { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.ropa-spot { display: inline-flex; align-items: stretch; border: 1px solid #4a4c52; border-radius: 999px; background: #26282c; overflow: hidden; }
+.ropa-spot.on { border-color: var(--oro); box-shadow: 0 0 0 1px var(--oro) inset; }
+.ropa-spot button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 38px; padding: 0.25rem 0.7rem 0.25rem 0.5rem; border: 0; background: none; color: var(--texto); font: inherit; font-size: 0.9rem; cursor: pointer; }
+.ropa-spot button + button { padding-left: 0.3rem; color: var(--suave); }

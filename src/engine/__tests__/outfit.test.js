@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rateOutfit, suggest, suggestFromHave, EMPTY_HAVE, changeTopType, migrateOutfit, bestShirtStyle, secondOf, owns, personalPalette, personalContrast, personalFit, colorInfo, beltFor, DEFAULT_OUTFIT, DEFAULT_PROFILE } from '../outfit.js'
+import { rateOutfit, suggest, suggestFromHave, EMPTY_HAVE, changeTopType, migrateOutfit, bestShirtStyle, secondOf, extraColors, owns, personalPalette, personalContrast, personalFit, colorInfo, beltFor, DEFAULT_OUTFIT, DEFAULT_PROFILE } from '../outfit.js'
 
 const kinds = (r) => r.notes.map((n) => n.kind)
 
@@ -211,5 +211,24 @@ describe('manchas y dos colores', () => {
     expect(r.fits).toBe(true)
     expect(r.together.every(({ outfit: o }) => owns(have, o, 'top') && secondOf(o, 'top') && !secondOf(o, 'bottom'))).toBe(true)
     expect(r.each.find((e) => e.key === 'bottom').ideas.every((i) => !secondOf(i.outfit, 'top') && !owns(have, i.outfit, 'top'))).toBe(true)
+  })
+})
+
+describe('manchas de varios colores', () => {
+  const print = (more, extra = {}) => ({ ...DEFAULT_OUTFIT, top: 'negro', bottom: 'jean', shoes: 'negro', belt: 'negro', two: { top: { color: 'blanco', pattern: 'manchas', more } }, ...extra })
+  it('hasta tres colores, sin repetir ni contar el principal', () => {
+    expect(extraColors(print(['rojo', 'mostaza', 'lila']), 'top')).toEqual(['blanco', 'rojo', 'mostaza'])
+    expect(extraColors(print(['blanco', 'negro']), 'top')).toEqual(['blanco'])
+    const blocks = { ...print([]), two: { top: { color: 'blanco', pattern: 'bloques', more: ['rojo'] } } }
+    expect(extraColors(blocks, 'top')).toEqual(['blanco'])
+  })
+  it('varios colores vivos en una sola prenda con manchas quedan bien si lo demás es neutro', () => {
+    expect(rateOutfit(print(['rojo', 'azul-rey'])).verdict).toBe('bien')
+    expect(rateOutfit(print(['rojo', 'azul-rey'], { scarf: 'mostaza' })).score).toBeLessThan(rateOutfit(print(['rojo', 'azul-rey'])).score)
+  })
+  it('las ideas conservan todos los colores', () => {
+    const have = { ...EMPTY_HAVE, top: 'negro', two: { top: { color: 'blanco', pattern: 'manchas', more: ['rojo', 'gris'] } } }
+    expect(suggestFromHave(have).together.every((i) => owns(have, i.outfit, 'top') && extraColors(i.outfit, 'top').length === 3)).toBe(true)
+    expect(owns(have, print(['rojo']), 'top')).toBe(false)
   })
 })
