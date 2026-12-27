@@ -162,15 +162,26 @@ export const HAIR_COLORS = [
   { id: 'pelirrojo', name: 'Pelirrojo', hex: '#a2502b' },
   { id: 'canoso', name: 'Canoso / gris', hex: '#b9b7b3' },
 ]
+export const EYE_COLORS = [
+  { id: 'cafe-oscuro', name: 'Café oscuro', hex: '#3b2618' },
+  { id: 'cafe', name: 'Café', hex: '#6d4526' },
+  { id: 'miel', name: 'Miel', hex: '#a8742c' },
+  { id: 'verde', name: 'Verde', hex: '#5c8a4f' },
+  { id: 'azul', name: 'Azul', hex: '#4b8cc4' },
+  { id: 'gris', name: 'Gris', hex: '#87949d' },
+]
+export const HAIR_STYLES = { copete: 'Copete', lado: 'De lado', rapado: 'Rapado', rizado: 'Rizado', afro: 'Afro', largo: 'Largo' }
+export const BODY_TYPES = { delgado: 'Delgado', promedio: 'Promedio', atletico: 'Atlético', robusto: 'Robusto' }
+export const HEIGHTS = { baja: 'Baja', media: 'Media', alta: 'Alta' }
 export const UNDERTONES = {
   calido: { name: 'Cálido', text: 'Piel tirando a dorado o durazno. Venas verdosas, te queda mejor lo dorado.' },
   frio: { name: 'Frío', text: 'Piel tirando a rosado. Venas azules o moradas, te queda mejor lo plateado.' },
   neutro: { name: 'Neutro', text: 'Una mezcla: no se nota si las venas son verdes o azules.' },
   nose: { name: 'No sé', text: 'La página calcula solo con tu piel y tu pelo.' },
 }
-export const BEARDS = { ninguna: 'Sin barba', corta: 'Barba corta', completa: 'Barba completa' }
+export const BEARDS = { ninguna: 'Sin barba', corta: 'Corta', completa: 'Completa', larga: 'Larga', candado: 'Candado', chivera: 'Chivera', bigote: 'Bigote' }
 
-export const DEFAULT_PROFILE = { skin: 'medio', undertone: 'nose', hair: 'castano-oscuro', bald: false, beard: 'ninguna', beardColor: 'castano-oscuro' }
+export const DEFAULT_PROFILE = { skin: 'medio', undertone: 'nose', hair: 'castano-oscuro', bald: false, beard: 'ninguna', beardColor: 'castano-oscuro', hairStyle: 'copete', eyes: 'cafe-oscuro', body: 'promedio', height: 'media' }
 export const DEFAULT_OUTFIT = { top: 'celeste', under: null, bottom: 'beige', outer: null, shoes: 'cafe', belt: 'cafe', hat: null, scarf: null, topType: 'camisa', shirtOpen: true, shirtSleeve: 'larga', outerType: 'chaqueta', two: {} }
 
 const skinOf = (p) => SKIN_TONES.find((s) => s.id === p.skin) || SKIN_TONES[2]
@@ -179,7 +190,7 @@ const beardOf = (p) => HAIR_COLORS.find((h) => h.id === p.beardColor) || hairOf(
 
 /** Colores de la cara (piel, pelo, barba) para el dibujo. */
 export function faceColors(p) {
-  return { skin: skinOf(p).hex, hair: hairOf(p).hex, beard: beardOf(p).hex }
+  return { skin: skinOf(p).hex, hair: hairOf(p).hex, beard: beardOf(p).hex, eyes: (EYE_COLORS.find((e) => e.id === p.eyes) || EYE_COLORS[0]).hex }
 }
 
 /**
@@ -224,6 +235,9 @@ export function personalFit(colorId, p) {
   if (marks.some((m) => Math.abs(m.l - c.l) < 0.1 && (m.s < 0.15 || hueDiff(m.h, c.h) < 25))) { score += 0.5; why.push(`repite el color de tu ${p.beard !== 'ninguna' && p.bald ? 'barba' : 'pelo'} y se ve armónico`) }
   if (p.hair === 'canoso' && !p.bald && ['azul-marino', 'gris', 'gris-oscuro', 'vinotinto', 'celeste', 'lila'].includes(c.id)) { score += 0.5; why.push('el pelo canoso luce muy bien con este color') }
   if (p.hair === 'pelirrojo' && !p.bald && ['verde-oliva', 'verde-bosque', 'azul-marino', 'camel', 'crema', 'turquesa'].includes(c.id)) { score += 0.5; why.push('resalta el pelo rojizo') }
+  // Ojos claros: un color parecido los hace resaltar
+  const near = { verde: ['verde-oliva', 'verde-bosque', 'verde-menta', 'turquesa'], azul: ['celeste', 'azul-rey', 'azul-marino', 'jean'], gris: ['gris', 'gris-claro', 'celeste'], miel: ['mostaza', 'camel', 'verde-oliva'] }[p.eyes]
+  if (near?.includes(c.id)) { score += 0.5; why.push('hace resaltar el color de tus ojos') }
   return { score: Math.max(-2, Math.min(2, score)), why }
 }
 
@@ -407,6 +421,7 @@ export function rateOutfit(outfit, profile = DEFAULT_PROFILE, occasion = 'casual
   const pc = personalContrast(profile)
   if (upper && low) {
     const outfitContrast = Math.abs(upper.c.l - low.c.l)
+    if (profile.height === 'baja' && outfitContrast > 0.45) tip('Si quieres verte más alto, usa arriba y abajo tonos más cercanos: un contraste muy fuerte divide la figura.')
     if (pc === 'alto' && outfitContrast < 0.15) tip('Tienes contraste personal alto (piel y pelo o barba muy distintos): te quedan muy bien combinaciones con contraste, como claro con oscuro.')
     if (pc === 'bajo' && outfitContrast > 0.6) tip('Tu contraste personal es suave: un contraste tan fuerte como blanco con negro puede robarte protagonismo. Prueba tonos más cercanos.')
   }

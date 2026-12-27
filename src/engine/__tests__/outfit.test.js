@@ -232,3 +232,16 @@ describe('manchas de varios colores', () => {
     expect(owns(have, print(['rojo']), 'top')).toBe(false)
   })
 })
+
+describe('avatar', () => {
+  it('los ojos claros resaltan con colores parecidos; los oscuros no cambian nada', () => {
+    expect(personalFit('verde-oliva', { ...DEFAULT_PROFILE, eyes: 'verde' }).why).toContain('hace resaltar el color de tus ojos')
+    expect(personalFit('verde-oliva', { ...DEFAULT_PROFILE, eyes: undefined })).toEqual(personalFit('verde-oliva', DEFAULT_PROFILE))
+  })
+  it('el cuerpo y la estatura no cambian el puntaje', () => {
+    const o = { ...DEFAULT_OUTFIT, top: 'blanco', bottom: 'negro', shoes: 'negro', belt: 'negro' }
+    const r = rateOutfit(o, { ...DEFAULT_PROFILE, body: 'robusto', height: 'baja' })
+    expect(r.score).toBe(rateOutfit(o).score)
+    expect(r.notes.some((n) => n.kind === 'tip' && /más alto/.test(n.text))).toBe(true)
+  })
+})

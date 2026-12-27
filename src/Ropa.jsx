@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import OutfitFigure from './components/OutfitFigure.jsx'
 import {
-  CLOTHES, GARMENTS, GARMENT_ORDER, OPTIONS, OCCASIONS, SKIN_TONES, HAIR_COLORS, UNDERTONES, BEARDS, VERDICTS,
+  CLOTHES, GARMENTS, GARMENT_ORDER, OPTIONS, OCCASIONS, SKIN_TONES, HAIR_COLORS, HAIR_STYLES, EYE_COLORS, BODY_TYPES, HEIGHTS, UNDERTONES, BEARDS, VERDICTS,
   DEFAULT_PROFILE, DEFAULT_OUTFIT, EMPTY_HAVE, OUTER_TYPES, PATTERNS, MAX_SPOTS, secondOf, extraColors, colorInfo, faceColors, rateOutfit, suggest, suggestFromHave, garmentsFor, changeTopType, migrateOutfit, bestShirtStyle, owns, personalPalette, beltFor,
 } from './engine/outfit.js'
 
@@ -16,11 +16,12 @@ function load() {
         outfit: { ...DEFAULT_OUTFIT, ...migrateOutfit(raw.outfit) },
         occasion: OCCASIONS[raw.occasion] ? raw.occasion : 'casual',
         saved: Array.isArray(raw.saved) ? raw.saved.map((x) => ({ ...x, outfit: migrateOutfit(x.outfit) })) : [],
+        avatarReady: raw.avatarReady === true,
         have: { ...EMPTY_HAVE, ...migrateOutfit(raw.have) },
       }
     }
   } catch { /* datos dañados: empezar de cero */ }
-  return { profile: DEFAULT_PROFILE, outfit: DEFAULT_OUTFIT, occasion: 'casual', saved: [], have: EMPTY_HAVE }
+  return { profile: DEFAULT_PROFILE, outfit: DEFAULT_OUTFIT, occasion: 'casual', saved: [], avatarReady: false, have: EMPTY_HAVE }
 }
 
 const hexOf = (id) => colorInfo(id).hex
@@ -253,9 +254,78 @@ function IdeasViewer({ groups, have, person, onUse }) {
   )
 }
 
+/** Botones para elegir una opción de texto. */
+function Choice({ label, options, value, onChange }) {
+  return (
+    <div className="seg wrap" role="group" aria-label={label}>
+      {Object.entries(options).map(([id, name]) => (
+        <button key={id} type="button" className={value === id ? 'on' : ''} aria-pressed={value === id} onClick={() => onChange(id)}>{name}</button>
+      ))}
+    </div>
+  )
+}
+/** Botones con un color para elegir (piel, ojos, pelo o barba). */
+function ColorChoice({ label, options, value, onChange }) {
+  return (
+    <div className="ropa-chips" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.id} type="button" className={`ropa-chip${value === o.id ? ' on' : ''}`} aria-pressed={value === o.id} onClick={() => onChange(o.id)}>
+          <span className="ropa-dot big" style={{ background: o.hex }} />{o.name}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Paso 1: cuerpo, cara, pelo y barba del muñeco. */
+function AvatarEditor({ profile, setProfile, onDone }) {
+  return (
+    <section className="panel ropa-avatar">
+      <h2>Mi avatar</h2>
+      <p className="hint">Arma el muñeco parecido a ti. Con tu piel, ojos, pelo y barba la página sabe qué colores te favorecen. Solo se guarda en este navegador.</p>
+
+      <div className="ropa-avatar-grid">
+        <div><h3>Tipo de cuerpo</h3><Choice label="Tipo de cuerpo" options={BODY_TYPES} value={profile.body} onChange={(body) => setProfile({ body })} /></div>
+        <div><h3>Estatura</h3><Choice label="Estatura" options={HEIGHTS} value={profile.height} onChange={(height) => setProfile({ height })} /></div>
+      </div>
+
+      <h3>Tono de piel</h3>
+      <ColorChoice label="Tono de piel" options={SKIN_TONES} value={profile.skin} onChange={(skin) => setProfile({ skin })} />
+      <h3>Color de ojos</h3>
+      <ColorChoice label="Color de ojos" options={EYE_COLORS} value={profile.eyes} onChange={(eyes) => setProfile({ eyes })} />
+
+      <h3>Pelo</h3>
+      <Choice label="Tipo de pelo" options={{ ...HAIR_STYLES, calvo: 'Calvo' }} value={profile.bald ? 'calvo' : profile.hairStyle} onChange={(id) => setProfile(id === 'calvo' ? { bald: true } : { bald: false, hairStyle: id })} />
+      {!profile.bald && <ColorChoice label="Color de pelo" options={HAIR_COLORS} value={profile.hair} onChange={(hair) => setProfile({ hair, beardColor: profile.beardColor === profile.hair ? hair : profile.beardColor })} />}
+
+      <h3>Barba</h3>
+      <Choice label="Tipo de barba" options={BEARDS} value={profile.beard} onChange={(beard) => setProfile({ beard })} />
+      {profile.beard !== 'ninguna' && <ColorChoice label="Color de barba" options={HAIR_COLORS} value={profile.beardColor} onChange={(beardColor) => setProfile({ beardColor })} />}
+
+      <h3>Subtono <span className="hint">(opcional)</span></h3>
+      <div className="seg wrap" role="group" aria-label="Subtono">
+        {Object.entries(UNDERTONES).map(([id, u]) => (
+          <button key={id} type="button" className={profile.undertone === id ? 'on' : ''} onClick={() => setProfile({ undertone: id })}>{u.name}</button>
+        ))}
+      </div>
+      <p className="hint">{UNDERTONES[profile.undertone].text}</p>
+      <details className="ropa-help">
+        <summary>¿Cómo sé mi subtono?</summary>
+        <ol className="steps">
+          <li><strong>Mira las venas de tu muñeca</strong> con luz natural: si se ven verdes, eres cálido; si se ven azules o moradas, eres frío; si no sabes decir, eres neutro.</li>
+          <li><strong>Prueba con joyas:</strong> si te queda mejor algo dorado, eres cálido; si te queda mejor algo plateado, eres frío.</li>
+        </ol>
+      </details>
+
+      <div className="side-actions"><button type="button" className="btn" onClick={onDone}>Listo, elegir la ropa →</button></div>
+    </section>
+  )
+}
+
 export default function Ropa() {
   const [state, setState] = useState(load)
   const { profile, outfit, occasion, saved, have } = state
+  const [step, setStep] = useState(state.avatarReady ? 'ropa' : 'avatar')
   const [sel, setSel] = useState('top')
   const [haveSel, setHaveSel] = useState('top')
   const topRef = useRef(null)
@@ -274,8 +344,15 @@ export default function Ropa() {
   const style = useMemo(() => bestShirtStyle(outfit, profile, occasion), [outfit, profile, occasion])
   const palette = useMemo(() => personalPalette(profile), [profile])
   const face = faceColors(profile)
-  const person = { skin: face.skin, hair: face.hair, bald: profile.bald, beard: profile.beard, beardColor: face.beard }
+  const person = { skin: face.skin, hair: face.hair, bald: profile.bald, beard: profile.beard, beardColor: face.beard, eyes: face.eyes, hairStyle: profile.hairStyle, body: profile.body, height: profile.height }
   const v = VERDICTS[rating.verdict]
+
+  // Al pasar a la ropa, la próxima visita ya abre en ese paso
+  const goClothes = () => {
+    setStep('ropa')
+    setState((s) => ({ ...s, avatarReady: true }))
+    topRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }
 
   const setColor = (k, id) => {
     const patch = { [k]: id }
@@ -313,7 +390,7 @@ export default function Ropa() {
   return (
     <div className="page ropa">
       <h1>Combina tu ropa</h1>
-      <p className="hint">Toca una prenda del muñeco y elige su color. La página te dice si combina, por qué, y qué colores te favorecen a ti.</p>
+      <p className="hint">Primero arma tu avatar y luego toca una prenda del muñeco para elegir su color. La página te dice si combina, por qué, y qué colores te favorecen a ti.</p>
 
       <div className="ropa-layout" ref={topRef}>
         <section className="panel ropa-figure">
@@ -325,9 +402,10 @@ export default function Ropa() {
             shirtOpen={outfit.shirtOpen}
             shirtSleeve={outfit.shirtSleeve}
             outerType={outfit.outerType}
-            selected={sel}
-            onSelect={setSel}
+            selected={step === 'ropa' ? sel : null}
+            onSelect={(k) => { setSel(k); setStep('ropa') }}
           />
+          {step === 'avatar' && <div className="ropa-face"><OutfitFigure {...person} view="cara" colors={figureColors(outfit)} seconds={figureSeconds(outfit)} topType={outfit.topType} shirtOpen={outfit.shirtOpen} shirtSleeve={outfit.shirtSleeve} outerType={outfit.outerType} /></div>}
           <div className={`ropa-verdict ${rating.verdict}`}>
             <span className="ropa-verdict-icon">{v.icon}</span>
             <div>
@@ -349,6 +427,12 @@ export default function Ropa() {
         </section>
 
         <div className="ropa-side">
+          <div className="ropa-steps" role="group" aria-label="Pasos">
+            <button type="button" className={step === 'avatar' ? 'on' : ''} aria-pressed={step === 'avatar'} onClick={() => setStep('avatar')}>1. Mi avatar</button>
+            <button type="button" className={step === 'ropa' ? 'on' : ''} aria-pressed={step === 'ropa'} onClick={goClothes}>2. Mi ropa</button>
+          </div>
+          {step === 'avatar' ? <AvatarEditor profile={profile} setProfile={setProfile} onDone={goClothes} /> : (
+          <>
           <section className="panel">
             <h2>Ocasión</h2>
             <div className="seg wrap" role="group" aria-label="Ocasión">
@@ -384,6 +468,8 @@ export default function Ropa() {
               ))}
             </ul>
           </section>
+          </>
+          )}
         </div>
       </div>
 
@@ -444,73 +530,14 @@ export default function Ropa() {
         )}
       </section>
 
-      <div className="ropa-two">
-        <section className="panel">
-          <h2>Mi perfil</h2>
-          <p className="hint">Con esto la página sabe qué colores te favorecen cerca de la cara. Solo se guarda en este navegador.</p>
-
-          <h3>Tono de piel</h3>
-          <div className="ropa-chips">
-            {SKIN_TONES.map((t) => (
-              <button key={t.id} type="button" className={`ropa-chip${profile.skin === t.id ? ' on' : ''}`} onClick={() => setProfile({ skin: t.id })} aria-pressed={profile.skin === t.id}>
-                <span className="ropa-dot big" style={{ background: t.hex }} />{t.name}
-              </button>
-            ))}
-          </div>
-
-          <h3>Subtono <span className="hint">(opcional)</span></h3>
-          <div className="seg wrap" role="group" aria-label="Subtono">
-            {Object.entries(UNDERTONES).map(([id, u]) => (
-              <button key={id} type="button" className={profile.undertone === id ? 'on' : ''} onClick={() => setProfile({ undertone: id })}>{u.name}</button>
-            ))}
-          </div>
-          <p className="hint">{UNDERTONES[profile.undertone].text}</p>
-          <details className="ropa-help">
-            <summary>¿Cómo sé mi subtono?</summary>
-            <ol className="steps">
-              <li><strong>Mira las venas de tu muñeca</strong> con luz natural: si se ven verdes, eres cálido; si se ven azules o moradas, eres frío; si no sabes decir, eres neutro.</li>
-              <li><strong>Prueba con joyas:</strong> si te queda mejor algo dorado, eres cálido; si te queda mejor algo plateado, eres frío.</li>
-            </ol>
-          </details>
-
-          <h3>Pelo</h3>
-          <label className="switch"><input type="checkbox" checked={profile.bald} onChange={(e) => setProfile({ bald: e.target.checked })} /><span>Soy calvo</span></label>
-          {!profile.bald && (
-            <div className="ropa-chips">
-              {HAIR_COLORS.map((hc) => (
-                <button key={hc.id} type="button" className={`ropa-chip${profile.hair === hc.id ? ' on' : ''}`} onClick={() => setProfile({ hair: hc.id, beardColor: profile.beardColor === profile.hair ? hc.id : profile.beardColor })} aria-pressed={profile.hair === hc.id}>
-                  <span className="ropa-dot big" style={{ background: hc.hex }} />{hc.name}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <h3>Barba</h3>
-          <div className="seg wrap" role="group" aria-label="Barba">
-            {Object.entries(BEARDS).map(([id, name]) => (
-              <button key={id} type="button" className={profile.beard === id ? 'on' : ''} onClick={() => setProfile({ beard: id })}>{name}</button>
-            ))}
-          </div>
-          {profile.beard !== 'ninguna' && (
-            <>
-              <p className="hint">Color de la barba:</p>
-              <div className="ropa-chips">
-                {HAIR_COLORS.map((hc) => (
-                  <button key={hc.id} type="button" className={`ropa-chip${profile.beardColor === hc.id ? ' on' : ''}`} onClick={() => setProfile({ beardColor: hc.id })} aria-pressed={profile.beardColor === hc.id}>
-                    <span className="ropa-dot big" style={{ background: hc.hex }} />{hc.name}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-
         <section className="panel">
           <h2>Mis colores</h2>
           <p className="hint">
             Tu contraste personal es <strong>{palette.contrast}</strong>
             {palette.contrast === 'alto' ? ': te quedan muy bien las combinaciones claro con oscuro.' : palette.contrast === 'medio' ? ': te quedan bien contrastes moderados.' : ': te favorecen tonos cercanos entre sí, sin contrastes tan fuertes.'}
           </p>
+          <div className="ropa-two">
+          <div>
           <h3>Te favorecen cerca de la cara</h3>
           {palette.best.length ? (
             <ul className="ropa-palette">
@@ -519,6 +546,8 @@ export default function Ropa() {
               ))}
             </ul>
           ) : <p className="hint">Completa tu perfil para ver tus mejores colores.</p>}
+          </div>
+          <div>
           <h3>Mejor lejos de la cara</h3>
           {palette.avoid.length ? (
             <ul className="ropa-palette">
@@ -527,9 +556,10 @@ export default function Ropa() {
               ))}
             </ul>
           ) : <p className="hint">Ninguno en especial: casi todo te queda bien.</p>}
+          </div>
+          </div>
           <p className="hint">Los colores que no te favorecen igual los puedes usar en el pantalón o los zapatos.</p>
         </section>
-      </div>
 
       <section className="panel">
         <h2>Mis outfits guardados</h2>
