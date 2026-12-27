@@ -141,3 +141,29 @@ describe('camisa encima de camiseta', () => {
     expect(new Set(r.together.map((i) => i.outfit.under)).size).toBeGreaterThan(1)
   })
 })
+
+describe('manga corta y buso', () => {
+  const has = (r, re, kind) => r.notes.some((n) => re.test(n.text) && n.kind === kind)
+  it('manga corta: bien en casual, mal en formal', () => {
+    const o = { ...DEFAULT_OUTFIT, shirtSleeve: 'corta' }
+    expect(rateOutfit(o).score).toBe(rateOutfit(DEFAULT_OUTFIT).score)
+    expect(has(rateOutfit(o, DEFAULT_PROFILE, 'formal'), /manga larga/, 'bad')).toBe(true)
+    expect(has(rateOutfit({ ...o, topType: 'camiseta' }, DEFAULT_PROFILE, 'formal'), /manga larga/, 'bad')).toBe(false)
+  })
+  it('buso: tapa la camisa como el suéter y es informal', () => {
+    const o = { ...DEFAULT_OUTFIT, outer: 'azul-marino', outerType: 'buso' }
+    expect(rateOutfit(o).score).toBe(rateOutfit({ ...o, outerType: 'sueter' }).score)
+    expect(has(rateOutfit(o, DEFAULT_PROFILE, 'formal'), /buso/, 'bad')).toBe(true)
+    expect(has(rateOutfit(o, DEFAULT_PROFILE, 'trabajo'), /buso/, 'warn')).toBe(true)
+    expect(bestShirtStyle({ ...o, topType: 'ambas', under: 'blanco' }).open).toBe(false)
+  })
+  it('las ideas respetan lo que tiene y adaptan lo demás', () => {
+    const have = { ...EMPTY_HAVE, top: 'blanco', shirtSleeve: 'corta', outer: 'gris', outerType: 'buso' }
+    const r = suggestFromHave(have)
+    expect(r.together.every(({ outfit: o }) => o.outerType === 'buso' && owns(have, o, 'top') && owns(have, o, 'outer'))).toBe(true)
+    const formal = suggestFromHave(have, DEFAULT_PROFILE, 'formal')
+    expect(formal.fits).toBe(false)
+    expect(formal.each.find((e) => e.key === 'top').ideas.every((i) => i.outfit.outerType === 'chaqueta')).toBe(true)
+    expect(formal.each.find((e) => e.key === 'outer').ideas.every((i) => i.outfit.shirtSleeve === 'larga' && !owns(have, i.outfit, 'top'))).toBe(true)
+  })
+})

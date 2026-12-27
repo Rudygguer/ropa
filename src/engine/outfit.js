@@ -71,13 +71,17 @@ export const GARMENTS = {
   top: { name: 'Camisa', optional: false, area: 0.3 },
   under: { name: 'Camiseta', optional: false, area: 0.12 }, // camiseta debajo de la camisa (solo con topType 'ambas')
   bottom: { name: 'Pantalón', optional: false, area: 0.35 },
-  outer: { name: 'Chaqueta o suéter', optional: true, area: 0.35 },
+  outer: { name: 'Chaqueta, buso o suéter', optional: true, area: 0.35 },
   shoes: { name: 'Zapatos', optional: false, area: 0.07 },
   belt: { name: 'Cinturón', optional: true, area: 0.02 },
   hat: { name: 'Gorro', optional: true, area: 0.04 },
   scarf: { name: 'Bufanda', optional: true, area: 0.06 },
 }
 export const GARMENT_ORDER = ['top', 'under', 'outer', 'bottom', 'shoes', 'belt', 'hat', 'scarf']
+
+/** Lo que va encima: chaqueta (se abre) o buso y suéter (cerrados, tapan la camisa). */
+export const OUTER_TYPES = { chaqueta: 'Chaqueta', buso: 'Buso', sueter: 'Suéter' }
+const isPullover = (o) => Boolean(o.outer) && (o.outerType === 'sueter' || o.outerType === 'buso')
 
 /** Prendas que aplican a un outfit: la camiseta de debajo solo existe si lleva las dos. */
 export const garmentsFor = (o) => GARMENT_ORDER.filter((k) => k !== 'under' || o.topType === 'ambas')
@@ -145,7 +149,7 @@ export const UNDERTONES = {
 export const BEARDS = { ninguna: 'Sin barba', corta: 'Barba corta', completa: 'Barba completa' }
 
 export const DEFAULT_PROFILE = { skin: 'medio', undertone: 'nose', hair: 'castano-oscuro', bald: false, beard: 'ninguna', beardColor: 'castano-oscuro' }
-export const DEFAULT_OUTFIT = { top: 'celeste', under: null, bottom: 'beige', outer: null, shoes: 'cafe', belt: 'cafe', hat: null, scarf: null, topType: 'camisa', shirtOpen: true, outerType: 'chaqueta' }
+export const DEFAULT_OUTFIT = { top: 'celeste', under: null, bottom: 'beige', outer: null, shoes: 'cafe', belt: 'cafe', hat: null, scarf: null, topType: 'camisa', shirtOpen: true, shirtSleeve: 'larga', outerType: 'chaqueta' }
 
 const skinOf = (p) => SKIN_TONES.find((s) => s.id === p.skin) || SKIN_TONES[2]
 const hairOf = (p) => HAIR_COLORS.find((h) => h.id === p.hair) || HAIR_COLORS[1]
@@ -203,8 +207,8 @@ export function personalFit(colorId, p) {
 
 // ---------- Calificación ----------
 
-/** ¿Se ve la camiseta de debajo? Solo con la camisa abierta y sin suéter encima. */
-const underShows = (o) => o.topType === 'ambas' && Boolean(o.under) && o.shirtOpen !== false && !(o.outer && o.outerType === 'sueter')
+/** ¿Se ve la camiseta de debajo? Solo con la camisa abierta y sin buso o suéter encima. */
+const underShows = (o) => o.topType === 'ambas' && Boolean(o.under) && o.shirtOpen !== false && !(isPullover(o))
 
 /** Prendas que se ven, con su color. */
 function worn(outfit) {
@@ -213,9 +217,9 @@ function worn(outfit) {
     if (k === 'under' && !underShows(outfit)) continue
     const id = outfit[k]
     if (!id) continue
-    // El suéter tapa la camisa: casi no se ve
+    // El buso o suéter tapa la camisa: casi no se ve
     let area = GARMENTS[k].area
-    if (k === 'top' && outfit.outer) area = outfit.outerType === 'sueter' ? 0.03 : 0.12
+    if (k === 'top' && outfit.outer) area = isPullover(outfit) ? 0.03 : 0.12
     if (k === 'under' && outfit.outer) area = 0.06
     if (k === 'top' && underShows(outfit) && !outfit.outer) area = 0.2
     list.push({ k, id, c: colorInfo(id), area })
@@ -262,12 +266,12 @@ export function rateOutfit(outfit, profile = DEFAULT_PROFILE, occasion = 'casual
   if (loudArea > 0.6 && occasion !== 'fiesta') warn('Hay mucho color fuerte. Usa la regla 60-30-10: 60% un neutro, 30% otro y 10% de color de acento.')
 
   // 3. Contraste entre arriba y abajo
-  const upper = get('outer')?.k && outfit.outerType === 'sueter' ? get('outer') : get('top')
+  const upper = isPullover(outfit) ? get('outer') : get('top')
   const low = get('bottom')
   if (upper && low) {
     const dl = Math.abs(upper.c.l - low.c.l)
     const same = hueDiff(upper.c.h, low.c.h) < 20 || (upper.c.s < 0.15 && low.c.s < 0.15)
-    if (dl < 0.07 && same && upper.c.hex !== low.c.hex) warn(`La ${outfit.outer && outfit.outerType === 'sueter' ? 'parte de arriba' : tee ? 'camiseta' : 'camisa'} y el pantalón son casi del mismo tono pero no iguales: parece un error. Mejor que contrasten o que sean idénticos.`)
+    if (dl < 0.07 && same && upper.c.hex !== low.c.hex) warn(`La ${isPullover(outfit) ? 'parte de arriba' : tee ? 'camiseta' : 'camisa'} y el pantalón son casi del mismo tono pero no iguales: parece un error. Mejor que contrasten o que sean idénticos.`)
     else if (dl < 0.07 && same) tip('Arriba y abajo del mismo color: un look monocromático. Funciona si cambias las texturas.')
     else if (dl > 0.25) ok('Buen contraste entre arriba y abajo.')
     const pair = [upper.id, low.id]
@@ -318,6 +322,13 @@ export function rateOutfit(outfit, profile = DEFAULT_PROFILE, occasion = 'casual
   const open = outfit.topType === 'ambas' && outfit.shirtOpen !== false
   if (open && occasion === 'formal') bad('Para algo formal, la camisa va cerrada.')
   if (open && occasion === 'trabajo') warn('Para el trabajo se ve mejor la camisa cerrada.')
+  const shortSleeve = !tee && outfit.shirtSleeve === 'corta'
+  const buso = Boolean(outfit.outer) && outfit.outerType === 'buso'
+  if (occasion === 'formal' && shortSleeve) bad('Para algo formal, la camisa va de manga larga.')
+  if (occasion === 'formal' && buso) bad('Un buso es muy informal para esta ocasión: mejor una chaqueta o saco.')
+  if (occasion === 'trabajo' && buso) warn('Para el trabajo, un suéter o una chaqueta se ve mejor que un buso.')
+  if (occasion === 'trabajo' && shortSleeve) tip('Para reuniones importantes se ve mejor la manga larga; para el día a día o con calor, la corta está bien.')
+  if (occasion !== 'formal' && shortSleeve && outfit.outer) tip(`Debajo de ${OUTER_TYPES[outfit.outerType] === 'Chaqueta' ? 'la chaqueta' : 'un buso o suéter'} queda mejor la camisa de manga larga, para que se asomen los puños.`)
   if (occasion === 'trabajo') {
     if (tee) warn('Para el trabajo suele verse mejor una camisa o un suéter.')
     if (loud.length > 1) warn('Para el trabajo, mejor un solo color llamativo.')
@@ -328,14 +339,14 @@ export function rateOutfit(outfit, profile = DEFAULT_PROFILE, occasion = 'casual
   // 6. La persona: colores cerca de la cara
   const face = []
   if (outfit.scarf) face.push(['bufanda', outfit.scarf])
-  if (outfit.outer) face.push([outfit.outerType === 'sueter' ? 'suéter' : 'chaqueta', outfit.outer])
-  if (!outfit.outer || outfit.outerType === 'chaqueta') {
+  if (outfit.outer) face.push([(OUTER_TYPES[outfit.outerType] || 'Chaqueta').toLowerCase(), outfit.outer])
+  if (!isPullover(outfit)) {
     if (under) face.push(['camiseta', under.id]) // con la camisa abierta, la camiseta queda más cerca de la cara
     face.push([tee ? 'camiseta' : 'camisa', outfit.top])
   }
   if (outfit.hat) face.push(['gorro', outfit.hat])
   const nearest = face[0]
-  const el = (label) => (label === 'suéter' || label === 'gorro' ? 'el' : 'la')
+  const el = (label) => (label === 'suéter' || label === 'buso' || label === 'gorro' ? 'el' : 'la')
   const El = (label) => (el(label) === 'el' ? 'El' : 'La')
   if (nearest) {
     const fit = personalFit(nearest[1], profile)
@@ -383,7 +394,7 @@ export function bestShirtStyle(outfit, profile = DEFAULT_PROFILE, occasion = 'ca
   const closed = rateOutfit({ ...outfit, shirtOpen: false }, profile, occasion)
   const pick = (open, why) => ({ open, why, rating: open ? opened : closed })
   if (occasion === 'formal') return pick(false, 'para algo formal la camisa va cerrada.')
-  if (outfit.outer && outfit.outerType === 'sueter') return pick(false, 'debajo del suéter la camisa se ve más ordenada cerrada.')
+  if (isPullover(outfit)) return pick(false, 'debajo del buso o suéter la camisa se ve más ordenada cerrada.')
   if (opened.score !== closed.score) {
     const open = opened.score > closed.score
     const [win, lose] = open ? [opened, closed] : [closed, opened]
@@ -410,13 +421,16 @@ export function suggest(fixed, profile = DEFAULT_PROFILE, occasion = 'casual', b
   // En trabajo o formal se propone camisa, pero si la persona ya tiene la de arriba se respeta.
   const topType = !fixed.top && !fixed.under && (occasion === 'formal' || occasion === 'trabajo') ? 'camisa' : base.topType
   const unders = topType !== 'ambas' ? [null] : pick('under') || ['blanco', 'negro', 'gris-claro', 'gris', 'azul-marino']
+  // Lo que la persona no marcó se adapta a la ocasión: formal pide manga larga, y ni formal ni trabajo piden buso.
+  const shirtSleeve = !fixed.top && occasion === 'formal' ? 'larga' : base.shirtSleeve
+  const outerType = !fixed.outer && base.outerType === 'buso' && (occasion === 'formal' || occasion === 'trabajo') ? 'chaqueta' : base.outerType
   const res = []
   for (const under of unders) for (const top of tops) for (const bottom of bottoms) for (const shoes of shoesL) for (const outer of outers) {
     if (!fixed.top && top === bottom) continue
     if (top === under && !(fixed.top && fixed.under)) continue
     const outfit = {
       ...base,
-      top, under, bottom, shoes, outer, topType,
+      top, under, bottom, shoes, outer, topType, shirtSleeve, outerType,
       belt: fixed.belt || (base.belt === null ? null : beltFor(shoes)),
       hat: fixed.hat || base.hat,
       scarf: fixed.scarf || base.scarf,
@@ -426,7 +440,7 @@ export function suggest(fixed, profile = DEFAULT_PROFILE, occasion = 'casual', b
     if (style) outfit.shirtOpen = style.open
     const r = style ? style.rating : rateOutfit(outfit, profile, occasion)
     // Pequeño premio a lo que favorece a la persona cerca de la cara
-    const face = outer && outfit.outerType === 'sueter' ? outer : underShows(outfit) ? under : top
+    const face = isPullover(outfit) ? outer : underShows(outfit) ? under : top
     const bonus = personalFit(face, profile).score * 3
     const goods = r.notes.filter((x) => x.kind === 'ok').length
     res.push({ outfit, score: r.score, verdict: r.verdict, notes: r.notes, rank: r.score + bonus + goods * 1.5 })
@@ -449,14 +463,16 @@ export function suggest(fixed, profile = DEFAULT_PROFILE, occasion = 'casual', b
 }
 
 /** Prendas que la persona tiene al empezar: ninguna. */
-export const EMPTY_HAVE = { ...Object.fromEntries(GARMENT_ORDER.map((k) => [k, null])), topType: 'camisa', shirtOpen: true, outerType: 'chaqueta' }
+export const EMPTY_HAVE = { ...Object.fromEntries(GARMENT_ORDER.map((k) => [k, null])), topType: 'camisa', shirtOpen: true, shirtSleeve: 'larga', outerType: 'chaqueta' }
 
 /** ¿La prenda k de este outfit es una de las que la persona tiene? */
 export function owns(have, outfit, k) {
   if (k === 'top' && have.topType !== outfit.topType) {
     if (have.topType !== 'ambas') return false
-    return outfit.top === (outfit.topType === 'camisa' ? have.top : have.under)
+    if (outfit.topType === 'camisa') return outfit.top === have.top && have.shirtSleeve === outfit.shirtSleeve
+    return outfit.top === have.under
   }
+  if (k === 'top' && outfit.topType !== 'camiseta' && have.shirtSleeve !== outfit.shirtSleeve) return false
   return have[k] === outfit[k] && (k !== 'outer' || have.outerType === outfit.outerType)
 }
 
@@ -470,7 +486,7 @@ export function owns(have, outfit, k) {
 export function suggestFromHave(have, profile = DEFAULT_PROFILE, occasion = 'casual') {
   const keys = garmentsFor(have).filter((k) => have[k])
   if (!keys.length) return null
-  const base = { ...DEFAULT_OUTFIT, topType: have.topType, outerType: have.outerType }
+  const base = { ...DEFAULT_OUTFIT, topType: have.topType, shirtSleeve: have.shirtSleeve, outerType: have.outerType }
   const ideasFor = (ks) => suggest(Object.fromEntries(ks.map((k) => [k, have[k]])), profile, occasion, base)
   const together = ideasFor(keys)
   return {

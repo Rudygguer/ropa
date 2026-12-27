@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import OutfitFigure from './components/OutfitFigure.jsx'
 import {
   CLOTHES, GARMENTS, GARMENT_ORDER, OPTIONS, OCCASIONS, SKIN_TONES, HAIR_COLORS, UNDERTONES, BEARDS, VERDICTS,
-  DEFAULT_PROFILE, DEFAULT_OUTFIT, EMPTY_HAVE, colorInfo, faceColors, rateOutfit, suggest, suggestFromHave, garmentsFor, changeTopType, migrateOutfit, bestShirtStyle, owns, personalPalette, beltFor,
+  DEFAULT_PROFILE, DEFAULT_OUTFIT, EMPTY_HAVE, OUTER_TYPES, colorInfo, faceColors, rateOutfit, suggest, suggestFromHave, garmentsFor, changeTopType, migrateOutfit, bestShirtStyle, owns, personalPalette, beltFor,
 } from './engine/outfit.js'
 
 const KEY = 'ropa.v1'
@@ -26,8 +26,8 @@ function load() {
 const hexOf = (id) => colorInfo(id).hex
 const nameOf = (id) => colorInfo(id).name
 const garmentName = (k, outfit) => {
-  if (k === 'top') return outfit.topType === 'camiseta' ? 'Camiseta' : 'Camisa'
-  if (k === 'outer') return outfit.outerType === 'sueter' ? 'Suéter' : 'Chaqueta'
+  if (k === 'top') return outfit.topType === 'camiseta' ? 'Camiseta' : outfit.shirtSleeve === 'corta' ? 'Camisa manga corta' : 'Camisa'
+  if (k === 'outer') return outfit.outer ? OUTER_TYPES[outfit.outerType] || 'Chaqueta' : 'Chaqueta o buso'
   return GARMENTS[k].name
 }
 
@@ -60,7 +60,7 @@ function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onA
     if (id !== 'ambas') onSelect('top')
   }
   const types = sel === 'top' || sel === 'under' ? ['topType', [['camisa', 'Camisa'], ['camiseta', 'Camiseta'], ['ambas', 'Las dos']]]
-    : sel === 'outer' ? ['outerType', [['chaqueta', 'Chaqueta'], ['sueter', 'Suéter']]] : null
+    : sel === 'outer' ? ['outerType', Object.entries(OUTER_TYPES)] : null
   return (
     <>
       <div className="ropa-garments" role="tablist" aria-label="Prenda">
@@ -81,6 +81,13 @@ function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onA
           <div className="seg" role="group" aria-label="Tipo de prenda">
             {types[1].map(([id, label]) => (
               <button key={id} type="button" className={outfit[types[0]] === id ? 'on' : ''} onClick={() => setType(id)}>{label}</button>
+            ))}
+          </div>
+        )}
+        {sel === 'top' && outfit.topType !== 'camiseta' && (
+          <div className="seg" role="group" aria-label="Manga de la camisa">
+            {[['larga', 'Manga larga'], ['corta', 'Manga corta']].map(([id, label]) => (
+              <button key={id} type="button" className={outfit.shirtSleeve === id ? 'on' : ''} onClick={() => onPatch({ shirtSleeve: id })}>{label}</button>
             ))}
           </div>
         )}
@@ -208,6 +215,7 @@ export default function Ropa() {
             colors={Object.fromEntries(GARMENT_ORDER.map((k) => [k, outfit[k] ? hexOf(outfit[k]) : null]))}
             topType={outfit.topType}
             shirtOpen={outfit.shirtOpen}
+            shirtSleeve={outfit.shirtSleeve}
             outerType={outfit.outerType}
             selected={sel}
             onSelect={setSel}
@@ -284,6 +292,7 @@ export default function Ropa() {
               beardColor={face.beard}
               colors={Object.fromEntries(GARMENT_ORDER.map((k) => [k, have[k] ? hexOf(have[k]) : null]))}
               topType={have.topType}
+              shirtSleeve={have.shirtSleeve}
               outerType={have.outerType}
               ghostEmpty
               selected={haveSel}
