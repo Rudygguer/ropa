@@ -43,6 +43,10 @@ const MIRROR = 'translate(240 0) scale(-1 1)'
 
 const P = {
   torso: 'M106 126 Q84 129 68 137 Q58 143 58 162 L61 272 Q120 279 179 272 L182 162 Q182 143 172 137 Q156 129 134 126 Q120 135 106 126 Z',
+  shirtOpen: 'M106 126 Q84 129 68 137 Q58 143 58 162 L58 284 Q80 290 102 288 L105 200 L107 150 Z', // media camisa abierta
+  shirtOpenCollar: 'M107 117 L92 139 L107 149 Z',
+  teeCenter: 'M106 126 Q120 135 134 126 L133 150 L135 200 L137 274 Q120 276 103 274 L105 200 L107 150 Z',
+  teeNeck: 'M110 122 Q120 129 130 122 L120 135 Z',
   sleeveLong: 'M66 138 Q50 142 48 166 L37 286 Q45 292 55 290 L71 186 Z',
   sleeveShort: 'M66 138 Q50 142 48 166 L45 202 Q57 207 69 202 L71 186 Z',
   forearm: 'M47 196 L37 286 Q45 292 55 290 L67 198 Z',
@@ -68,9 +72,10 @@ function silhouettes(key, o) {
   const both = (d) => [{ d }, { d, m: true }]
   switch (key) {
     case 'top':
-      return [{ d: P.torso }, ...both(o.topType === 'camisa' ? P.sleeveLong : P.sleeveShort)]
+      if (o.open) return [...both(P.shirtOpen), ...both(P.sleeveLong)]
+      return [{ d: P.torso }, ...both(o.topType === 'camiseta' ? P.sleeveShort : P.sleeveLong)]
     case 'under':
-      return [...both(P.forearm), ...both(P.shirtCollar)]
+      return [{ d: o.open ? P.teeCenter : P.teeNeck }]
     case 'bottom':
       return [{ d: P.pants }]
     case 'shoes':
@@ -117,6 +122,7 @@ export default function OutfitFigure({
   beardColor,
   colors = {},
   topType = 'camisa',
+  shirtOpen = true, // con topType 'ambas': camisa abierta o cerrada
   outerType = 'chaqueta',
   ghostEmpty = false, // camisa, pantalón y zapatos sin color se ven transparentes
   selected = null,
@@ -137,8 +143,9 @@ export default function OutfitFigure({
   const browColor = bald ? (hair || (beard !== 'ninguna' ? bc : shade(skin, -0.45))) : hair
   const eye = '#2a2420'
   const sw = 1.6 // grosor de contorno
-  const tee = topType !== 'camisa' // la camiseta va por fuera
-  const layered = topType === 'ambas' // camiseta sobre camisa manga larga
+  const tee = topType === 'camiseta'
+  const layered = topType === 'ambas' // camisa encima de la camiseta
+  const open = layered && shirtOpen
   const sweater = c.outer && outerType === 'sueter'
   const jacket = c.outer && outerType !== 'sueter'
 
@@ -150,7 +157,7 @@ export default function OutfitFigure({
 
   const labels = {
     top: tee ? 'Camiseta' : 'Camisa',
-    under: 'Camisa',
+    under: 'Camiseta',
     bottom: 'Pantalón',
     outer: outerType === 'sueter' ? 'Suéter' : 'Chaqueta',
     shoes: 'Zapatos',
@@ -162,7 +169,17 @@ export default function OutfitFigure({
   const maskId = 'hl' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const showHL = selected && (['top', 'bottom', 'shoes'].includes(selected) || c[selected])
 
-  const hl = showHL ? silhouettes(selected, { topType, outerType }) : []
+  const hl = showHL ? silhouettes(selected, { topType, outerType, open }) : []
+
+  // Con la camisa abierta, el cinturón va detrás de la camisa
+  const beltEl = c.belt && (
+    <Garment id="belt" label={labels.belt} onSelect={onSelect}>
+      <path d="M60 262 L180 262 L180.5 273 L59.5 273 Z" fill={c.belt} stroke={t(c.belt).line} strokeWidth="1.2" />
+      <rect x="112" y="260.5" width="16" height="14" rx="2.5" fill="none" stroke="#c9b27a" strokeWidth="2.4" />
+      <path d="M120 263 L120 272" stroke="#c9b27a" strokeWidth="1.6" />
+      <path d="M100 263 L100 272 M140 263 L140 272" stroke={t(c.belt).line} strokeWidth="1.6" opacity="0.7" />
+    </Garment>
+  )
 
   return (
     <svg
@@ -181,7 +198,7 @@ export default function OutfitFigure({
       <g pointerEvents="none">
         <path d="M108 96 L108 128 Q120 136 132 128 L132 96 Z" fill={sk.base} stroke={sk.line} strokeWidth={sw} />
         <path d="M108 112 Q120 120 132 112 L132 118 Q120 126 108 118 Z" fill={sk.dark} opacity="0.6" />
-        {tee && !layered && <Pair d={P.forearm} fill={sk.base} stroke={sk.line} strokeWidth={sw} />}
+        {tee && <Pair d={P.forearm} fill={sk.base} stroke={sk.line} strokeWidth={sw} />}
         <Pair d="M46 289 Q36 294 37 304 Q38 314 46 314 Q55 314 56 302 Q57 292 52 290 Z" fill={sk.base} stroke={sk.line} strokeWidth={sw} />
       </g>
 
@@ -201,17 +218,19 @@ export default function OutfitFigure({
         <Pair d="M66 488 Q72 485 80 486" stroke={sh.hi} strokeWidth="2.2" fill="none" />
       </Garment>
 
-      {/* Camisa manga larga debajo de la camiseta: se ven las mangas (el cuello va después) */}
-      {layered && (
+      {/* Camiseta debajo de la camisa abierta */}
+      {open && (
         <Garment id="under" label={labels.under} ghost={ghostEmpty && !colors.under} onSelect={onSelect}>
-          <Pair d={P.sleeveLong} fill={c.under} stroke={und.line} strokeWidth={sw} />
-          <Pair d="M38 278 L55 282" stroke={und.line} strokeWidth="1.2" fill="none" />
+          <path d={P.torso} fill={c.under} stroke={und.line} strokeWidth={sw} />
+          <path d="M106 126 Q120 135 134 126" stroke={und.line} strokeWidth="4.5" fill="none" />
+          <path d="M106 126 Q120 135 134 126" stroke={und.fold} strokeWidth="2.5" fill="none" />
         </Garment>
       )}
+      {open && beltEl}
 
       {/* Camisa / camiseta */}
       <Garment id="top" label={labels.top} ghost={ghostEmpty && !colors.top} onSelect={onSelect}>
-        <path d={P.torso} fill={c.top} stroke={top.line} strokeWidth={sw} />
+        {open ? <Pair d={P.shirtOpen} fill={c.top} stroke={top.line} strokeWidth={sw} /> : <path d={P.torso} fill={c.top} stroke={top.line} strokeWidth={sw} />}
         <path d="M84 200 Q90 232 86 262 M156 200 Q150 232 154 262" stroke={top.fold} strokeWidth="1.6" fill="none" />
         <Pair d={tee ? P.sleeveShort : P.sleeveLong} fill={c.top} stroke={top.line} strokeWidth={sw} />
         {tee ? (
@@ -222,32 +241,25 @@ export default function OutfitFigure({
           </>
         ) : (
           <>
-            <path d="M120 134 L120 270" stroke={top.line} strokeWidth="1.2" fill="none" />
+            {!open && <path d="M120 134 L120 270" stroke={top.line} strokeWidth="1.2" fill="none" />}
             {[152, 178, 204, 230, 256].map((y) => (
-              <circle key={y} cx="123.5" cy={y} r="1.8" fill={top.fold} stroke={top.line} strokeWidth="0.8" />
+              <circle key={y} cx={open ? 138 : 123.5} cy={y} r="1.8" fill={top.fold} stroke={top.line} strokeWidth="0.8" />
             ))}
-            <Pair d={P.shirtCollar} fill={c.top} stroke={top.line} strokeWidth={sw} />
+            <Pair d={open ? P.shirtOpenCollar : P.shirtCollar} fill={c.top} stroke={top.line} strokeWidth={sw} />
             <Pair d="M38 278 L55 282" stroke={top.line} strokeWidth="1.2" fill="none" />
             <path d="M58 180 Q62 196 60 210" stroke={top.fold} strokeWidth="1.4" fill="none" />
           </>
         )}
       </Garment>
 
-      {layered && (
+      {/* Camisa cerrada: la camiseta apenas se asoma en el cuello */}
+      {layered && !open && (
         <Garment id="under" label={labels.under} ghost={ghostEmpty && !colors.under} onSelect={onSelect}>
-          <Pair d={P.shirtCollar} fill={c.under} stroke={und.line} strokeWidth={sw} />
+          <path d={P.teeNeck} fill={c.under} stroke={und.line} strokeWidth="1.2" />
         </Garment>
       )}
 
-      {/* Cinturón */}
-      {c.belt && (
-        <Garment id="belt" label={labels.belt} onSelect={onSelect}>
-          <path d="M60 262 L180 262 L180.5 273 L59.5 273 Z" fill={c.belt} stroke={t(c.belt).line} strokeWidth="1.2" />
-          <rect x="112" y="260.5" width="16" height="14" rx="2.5" fill="none" stroke="#c9b27a" strokeWidth="2.4" />
-          <path d="M120 263 L120 272" stroke="#c9b27a" strokeWidth="1.6" />
-          <path d="M100 263 L100 272 M140 263 L140 272" stroke={t(c.belt).line} strokeWidth="1.6" opacity="0.7" />
-        </Garment>
-      )}
+      {!open && beltEl}
 
       {/* Chaqueta o suéter */}
       {jacket && (
@@ -274,7 +286,7 @@ export default function OutfitFigure({
           <Pair d="M37 272 Q47 277 58 275" stroke={t(c.outer).line} strokeWidth="1.2" fill="none" />
           <path d="M105 125 Q120 138 135 125" stroke={t(c.outer).line} strokeWidth="6" fill="none" />
           <path d="M105 125 Q120 138 135 125" stroke={t(c.outer).fold} strokeWidth="4" fill="none" />
-          {(!tee || layered) && <Pair d="M108 118 L102 136 L118 133 Z" fill={layered ? c.under : c.top} stroke={(und || top).line} strokeWidth="1.3" />}
+          {!tee && <Pair d="M108 118 L102 136 L118 133 Z" fill={c.top} stroke={top.line} strokeWidth="1.3" />}
         </Garment>
       )}
 

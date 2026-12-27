@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import OutfitFigure from './components/OutfitFigure.jsx'
 import {
   CLOTHES, GARMENTS, GARMENT_ORDER, OPTIONS, OCCASIONS, SKIN_TONES, HAIR_COLORS, UNDERTONES, BEARDS, VERDICTS,
-  DEFAULT_PROFILE, DEFAULT_OUTFIT, EMPTY_HAVE, colorInfo, faceColors, rateOutfit, suggest, suggestFromHave, garmentsFor, changeTopType, owns, personalPalette, beltFor,
+  DEFAULT_PROFILE, DEFAULT_OUTFIT, EMPTY_HAVE, colorInfo, faceColors, rateOutfit, suggest, suggestFromHave, garmentsFor, changeTopType, migrateOutfit, bestShirtStyle, owns, personalPalette, beltFor,
 } from './engine/outfit.js'
 
 const KEY = 'ropa.v1'
@@ -13,10 +13,10 @@ function load() {
     if (raw?.outfit && raw?.profile) {
       return {
         profile: { ...DEFAULT_PROFILE, ...raw.profile },
-        outfit: { ...DEFAULT_OUTFIT, ...raw.outfit },
+        outfit: { ...DEFAULT_OUTFIT, ...migrateOutfit(raw.outfit) },
         occasion: OCCASIONS[raw.occasion] ? raw.occasion : 'casual',
-        saved: Array.isArray(raw.saved) ? raw.saved : [],
-        have: { ...EMPTY_HAVE, ...raw.have },
+        saved: Array.isArray(raw.saved) ? raw.saved.map((x) => ({ ...x, outfit: migrateOutfit(x.outfit) })) : [],
+        have: { ...EMPTY_HAVE, ...migrateOutfit(raw.have) },
       }
     }
   } catch { /* datos dañados: empezar de cero */ }
@@ -26,7 +26,7 @@ function load() {
 const hexOf = (id) => colorInfo(id).hex
 const nameOf = (id) => colorInfo(id).name
 const garmentName = (k, outfit) => {
-  if (k === 'top') return outfit.topType === 'camisa' ? 'Camisa' : 'Camiseta'
+  if (k === 'top') return outfit.topType === 'camiseta' ? 'Camiseta' : 'Camisa'
   if (k === 'outer') return outfit.outerType === 'sueter' ? 'Suéter' : 'Chaqueta'
   return GARMENTS[k].name
 }
@@ -85,7 +85,16 @@ function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onA
           </div>
         )}
         {types && outfit.topType === 'ambas' && sel !== 'outer' && (
-          <p className="hint">Camiseta por encima de la camisa manga larga. Elige el color de cada una en los botones Camiseta y Camisa.</p>
+          <>
+            {onAdd && (
+              <div className="seg" role="group" aria-label="Cómo llevar la camisa">
+                {[[true, 'Abierta'], [false, 'Cerrada']].map(([open, label]) => (
+                  <button key={label} type="button" className={outfit.shirtOpen === open ? 'on' : ''} onClick={() => onPatch({ shirtOpen: open })}>{label}</button>
+                ))}
+              </div>
+            )}
+            <p className="hint">La camisa va encima de la camiseta. Elige el color de cada una en los botones Camisa y Camiseta.{onAdd ? '' : ' En las ideas te digo si es mejor llevarla abierta o cerrada.'}</p>
+          </>
         )}
         <div className="ropa-chips">
           {OPTIONS[sel].map((id) => <Chip key={id} id={id} on={current === id} onClick={() => onColor(sel, id)} />)}
@@ -109,7 +118,7 @@ function Ideas({ ideas, have, onTry }) {
             {GARMENT_ORDER.filter((k) => r.outfit[k]).map((k) => (
               <span key={k} className={`ropa-part${owns(have, r.outfit, k) ? ' mine' : ''}`}>
                 <span className="ropa-dot big" style={{ background: hexOf(r.outfit[k]) }} />
-                {garmentName(k, r.outfit)} {nameOf(r.outfit[k])}{owns(have, r.outfit, k) ? ' ✓' : ''}
+                {garmentName(k, r.outfit)} {nameOf(r.outfit[k])}{k === 'top' && r.outfit.topType === 'ambas' ? (r.outfit.shirtOpen ? ' (abierta)' : ' (cerrada)') : ''}{owns(have, r.outfit, k) ? ' ✓' : ''}
               </span>
             ))}
           </span>
@@ -151,6 +160,7 @@ export default function Ropa() {
   const setOccasion = (o) => { setState((s) => ({ ...s, occasion: o })); setIdeas(null) }
 
   const rating = useMemo(() => rateOutfit(outfit, profile, occasion), [outfit, profile, occasion])
+  const style = useMemo(() => bestShirtStyle(outfit, profile, occasion), [outfit, profile, occasion])
   const palette = useMemo(() => personalPalette(profile), [profile])
   const face = faceColors(profile)
   const v = VERDICTS[rating.verdict]
@@ -197,6 +207,7 @@ export default function Ropa() {
             beardColor={face.beard}
             colors={Object.fromEntries(GARMENT_ORDER.map((k) => [k, outfit[k] ? hexOf(outfit[k]) : null]))}
             topType={outfit.topType}
+            shirtOpen={outfit.shirtOpen}
             outerType={outfit.outerType}
             selected={sel}
             onSelect={setSel}
@@ -209,6 +220,12 @@ export default function Ropa() {
             </div>
             <span className="ropa-score">{rating.score}</span>
           </div>
+          {style && (
+            <div className="ropa-style">
+              <span>👔 <strong>Mejor {style.open ? 'abierta' : 'cerrada'}:</strong> {style.why}</span>
+              {style.open !== outfit.shirtOpen && <button type="button" className="btn small" onClick={() => setOutfit({ shirtOpen: style.open })}>Llevarla {style.open ? 'abierta' : 'cerrada'}</button>}
+            </div>
+          )}
           <div className="side-actions">
             <button type="button" className="btn" onClick={saveOutfit}>💾 Guardar outfit</button>
             <button type="button" className="btn ghost" onClick={surprise}>🎲 Sorpréndeme</button>

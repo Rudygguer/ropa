@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rateOutfit, suggest, suggestFromHave, EMPTY_HAVE, changeTopType, owns, personalPalette, personalContrast, personalFit, colorInfo, beltFor, DEFAULT_OUTFIT, DEFAULT_PROFILE } from '../outfit.js'
+import { rateOutfit, suggest, suggestFromHave, EMPTY_HAVE, changeTopType, migrateOutfit, bestShirtStyle, owns, personalPalette, personalContrast, personalFit, colorInfo, beltFor, DEFAULT_OUTFIT, DEFAULT_PROFILE } from '../outfit.js'
 
 const kinds = (r) => r.notes.map((n) => n.kind)
 
@@ -96,37 +96,48 @@ describe('tengo varias prendas', () => {
   })
 })
 
-describe('camiseta sobre camisa', () => {
-  const both = { ...DEFAULT_OUTFIT, topType: 'ambas', top: 'negro', under: 'blanco', bottom: 'jean', shoes: 'blanco', belt: null }
+describe('camisa encima de camiseta', () => {
+  const both = { ...DEFAULT_OUTFIT, topType: 'ambas', top: 'azul-marino', under: 'blanco', shirtOpen: true, bottom: 'beige', shoes: 'cafe', belt: 'cafe' }
+  const has = (r, re) => r.notes.some((n) => re.test(n.text))
   it('cambiar de tipo conserva los colores', () => {
     const o = { ...DEFAULT_OUTFIT, ...changeTopType(DEFAULT_OUTFIT, 'ambas', true) }
-    expect(o).toMatchObject({ topType: 'ambas', top: 'blanco', under: 'celeste' })
+    expect(o).toMatchObject({ topType: 'ambas', top: 'celeste', under: 'blanco', shirtOpen: true })
     expect(changeTopType(o, 'camisa')).toEqual({ topType: 'camisa', top: 'celeste', under: null })
     expect(changeTopType(o, 'camiseta')).toEqual({ topType: 'camiseta', top: 'blanco', under: null })
-    expect(changeTopType(EMPTY_HAVE, 'ambas')).toEqual({ topType: 'ambas', top: null, under: null })
+    expect(changeTopType({ ...EMPTY_HAVE, topType: 'camiseta', top: 'negro' }, 'ambas')).toMatchObject({ top: null, under: 'negro' })
   })
-  it('la camisa de debajo cuenta en la calificación', () => {
-    expect(rateOutfit(both).verdict).toBe('bien')
-    const clash = rateOutfit({ ...both, top: 'negro', under: 'azul-marino' })
-    expect(clash.notes.some((n) => n.kind === 'warn' && /camisa de debajo/.test(n.text))).toBe(true)
+  it('corrige lo guardado cuando la camiseta iba encima', () => {
+    expect(migrateOutfit({ topType: 'ambas', top: 'negro', under: 'blanco' })).toEqual({ topType: 'ambas', top: 'blanco', under: 'negro', shirtOpen: true })
+    expect(migrateOutfit(both)).toBe(both)
+    expect(migrateOutfit(undefined)).toBe(undefined)
   })
-  it('las ideas usan las dos prendas que tiene', () => {
-    const have = { ...EMPTY_HAVE, topType: 'ambas', top: 'negro', under: 'blanco' }
+  it('la camiseta cuenta abierta, y cerrada solo si se transparenta', () => {
+    expect(has(rateOutfit(both), /dos capas/)).toBe(true)
+    expect(has(rateOutfit({ ...both, shirtOpen: false }), /dos capas/)).toBe(false)
+    expect(has(rateOutfit({ ...both, top: 'blanco', under: 'negro', shirtOpen: false }), /transparentar/)).toBe(true)
+    expect(rateOutfit({ ...both, under: 'rojo', shirtOpen: false }).score).toBe(rateOutfit({ ...both, shirtOpen: false }).score)
+  })
+  it('sugiere abierta o cerrada según la ocasión y los colores', () => {
+    expect(bestShirtStyle(both).open).toBe(true)
+    expect(bestShirtStyle(both, DEFAULT_PROFILE, 'trabajo').open).toBe(false)
+    expect(bestShirtStyle(both, DEFAULT_PROFILE, 'formal').open).toBe(false)
+    expect(bestShirtStyle({ ...both, under: 'negro' }).open).toBe(false) // casi el mismo tono
+    expect(bestShirtStyle({ ...both, top: 'blanco', under: 'negro' }).open).toBe(true) // cerrada se transparenta
+    expect(bestShirtStyle({ ...both, outer: 'gris', outerType: 'sueter' }).open).toBe(false)
+    expect(bestShirtStyle(DEFAULT_OUTFIT)).toBe(null)
+  })
+  it('las ideas usan las dos prendas y eligen la mejor forma', () => {
+    const have = { ...EMPTY_HAVE, topType: 'ambas', top: 'azul-marino', under: 'blanco' }
     const r = suggestFromHave(have)
     expect(r.fits).toBe(true)
-    expect(r.together.every(({ outfit: o }) => o.topType === 'ambas' && o.top === 'negro' && o.under === 'blanco')).toBe(true)
+    expect(r.together.every(({ outfit: o }) => o.topType === 'ambas' && owns(have, o, 'top') && owns(have, o, 'under'))).toBe(true)
     expect(r.each.map((e) => e.key)).toEqual(['top', 'under'])
+    const formal = suggestFromHave(have, DEFAULT_PROFILE, 'formal')
+    expect(formal.fits).toBe(true)
+    expect(formal.together.every((i) => i.outfit.shirtOpen === false)).toBe(true)
   })
-  it('si falta el color de la camisa, propone varios', () => {
-    const r = suggestFromHave({ ...EMPTY_HAVE, topType: 'ambas', top: 'negro', bottom: 'jean' })
+  it('si falta el color de la camiseta, propone varios', () => {
+    const r = suggestFromHave({ ...EMPTY_HAVE, topType: 'ambas', top: 'azul-marino', bottom: 'beige' })
     expect(new Set(r.together.map((i) => i.outfit.under)).size).toBeGreaterThan(1)
-  })
-  it('formal: la camisa se propone sola y se reconoce como propia', () => {
-    const have = { ...EMPTY_HAVE, topType: 'ambas', top: 'negro', under: 'blanco' }
-    const r = suggestFromHave(have, DEFAULT_PROFILE, 'formal')
-    expect(r.fits).toBe(false)
-    const shirt = r.each.find((e) => e.key === 'under').ideas
-    expect(shirt[0].verdict).toBe('bien')
-    expect(shirt.every(({ outfit: o }) => o.topType === 'camisa' && owns(have, o, 'top') && !o.under)).toBe(true)
   })
 })
