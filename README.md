@@ -7,7 +7,7 @@ App personal para combinar colores de ropa de hombre. Forma parte de **Mis apps*
 - Muñeco con prendas que se tocan: camisa o camiseta, pantalón, chaqueta o suéter, zapatos, cinturón, gorro y bufanda. Cada una con 28 colores de ropa o cualquier otro tono.
 - Calificación con semáforo (✅ ⚠️ ❌) y explicación en palabras simples: colores llamativos, regla 60-30-10, contraste, zapatos y cinturón, ocasión (casual, trabajo, fiesta, formal) y colores cerca de la cara.
 - Perfil: tono de piel, subtono opcional ("No sé"), pelo o calvo, barba y su color.
-- "Tengo esto, ¿qué me pongo?": deja una prenda fija y propone las 5 mejores combinaciones.
+- "Tengo esto, ¿qué me pongo?": marcas en un muñeco una o varias prendas que tienes. Si combinan, propone outfits con todas; si no, explica por qué y da ideas para cada una por separado.
 - Mis colores (paleta personal) y outfits guardados. Todo se guarda solo en el navegador.
 
 ## Comandos

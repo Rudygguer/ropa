@@ -99,8 +99,6 @@ input, select, textarea { background: #1f2024; color: var(--texto); border-color
 .ropa-notes li.warn { border-left-color: #c9a23a; }
 .ropa-notes li.bad { border-left-color: #c0504a; }
 .ropa-notes li.tip { border-left-color: #6d8fbf; }
-.ropa-fix { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; }
-.ropa-fix .field { min-width: 11rem; }
 .ropa-ideas { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem; }
 .ropa-idea { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; text-align: left; border: 1px solid #3b3d43; background: #26282c; color: var(--texto); border-radius: 12px; padding: 0.6rem 0.8rem; font: inherit; cursor: pointer; }
 .ropa-idea.saved { cursor: default; }
@@ -116,3 +114,9 @@ input, select, textarea { background: #1f2024; color: var(--texto); border-color
 .btn.small { padding: 0.35rem 0.8rem; min-height: 36px; font-size: 0.9rem; }
 .ropa-editor .seg { align-self: flex-start; }
 .ropa-chip.custom input { min-height: 0; border-radius: 50%; }
+.ropa-parts { flex: 1; min-width: 12rem; display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; font-size: 0.9rem; }
+.ropa-part { display: inline-flex; align-items: center; gap: 0.35rem; }
+.ropa-part.mine { color: var(--azul-osc); font-weight: 700; }
+.ropa-results { border-top: 1px solid #3b3d43; margin-top: 1rem; padding-top: 1rem; }
+.ropa-layout { scroll-margin-top: 4.5rem; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }

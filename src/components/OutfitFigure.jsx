@@ -88,9 +88,9 @@ function silhouettes(key, o) {
   }
 }
 
-function Garment({ id, label, onSelect, children }) {
+function Garment({ id, label, ghost, onSelect, children }) {
   return (
-    <g data-garment={id} onClick={() => onSelect?.(id)} style={{ cursor: 'pointer' }}>
+    <g data-garment={id} onClick={() => onSelect?.(id)} style={{ cursor: 'pointer' }} opacity={ghost ? 0.3 : undefined}>
       <title>{label}</title>
       {children}
     </g>
@@ -116,13 +116,14 @@ export default function OutfitFigure({
   colors = {},
   topType = 'camisa',
   outerType = 'chaqueta',
+  ghostEmpty = false, // camisa, pantalón y zapatos sin color se ven transparentes
   selected = null,
   onSelect,
 }) {
   const c = {
-    top: colors.top || '#ffffff',
-    bottom: colors.bottom || '#3a4a6b',
-    shoes: colors.shoes || '#3b2a20',
+    top: colors.top || (ghostEmpty ? '#9a9ca2' : '#ffffff'),
+    bottom: colors.bottom || (ghostEmpty ? '#9a9ca2' : '#3a4a6b'),
+    shoes: colors.shoes || (ghostEmpty ? '#9a9ca2' : '#3b2a20'),
     outer: colors.outer || null,
     belt: colors.belt || null,
     hat: colors.hat || null,
@@ -179,7 +180,7 @@ export default function OutfitFigure({
       </g>
 
       {/* Pantalón */}
-      <Garment id="bottom" label={labels.bottom} onSelect={onSelect}>
+      <Garment id="bottom" label={labels.bottom} ghost={ghostEmpty && !colors.bottom} onSelect={onSelect}>
         <path d={P.pants} fill={c.bottom} stroke={bot.line} strokeWidth={sw} />
         <path d="M120 270 L120 322" stroke={bot.line} strokeWidth="1.2" fill="none" />
         <path d="M84 270 Q86 286 98 290 M156 270 Q154 286 142 290" stroke={bot.line} strokeWidth="1.1" fill="none" opacity="0.8" />
@@ -188,14 +189,14 @@ export default function OutfitFigure({
       </Garment>
 
       {/* Zapatos */}
-      <Garment id="shoes" label={labels.shoes} onSelect={onSelect}>
+      <Garment id="shoes" label={labels.shoes} ghost={ghostEmpty && !colors.shoes} onSelect={onSelect}>
         <Pair d={P.shoe} fill={c.shoes} stroke={sh.line} strokeWidth={sw} />
         <Pair d="M53 498 L116 498" stroke={sh.line} strokeWidth="2.4" fill="none" />
         <Pair d="M66 488 Q72 485 80 486" stroke={sh.hi} strokeWidth="2.2" fill="none" />
       </Garment>
 
       {/* Camisa / camiseta */}
-      <Garment id="top" label={labels.top} onSelect={onSelect}>
+      <Garment id="top" label={labels.top} ghost={ghostEmpty && !colors.top} onSelect={onSelect}>
         <path d={P.torso} fill={c.top} stroke={top.line} strokeWidth={sw} />
         <path d="M84 200 Q90 232 86 262 M156 200 Q150 232 154 262" stroke={top.fold} strokeWidth="1.6" fill="none" />
         <Pair d={tee ? P.sleeveShort : P.sleeveLong} fill={c.top} stroke={top.line} strokeWidth={sw} />

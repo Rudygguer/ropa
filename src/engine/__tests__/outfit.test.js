@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rateOutfit, suggest, personalPalette, personalContrast, personalFit, colorInfo, beltFor, DEFAULT_OUTFIT, DEFAULT_PROFILE } from '../outfit.js'
+import { rateOutfit, suggest, suggestFromHave, EMPTY_HAVE, personalPalette, personalContrast, personalFit, colorInfo, beltFor, DEFAULT_OUTFIT, DEFAULT_PROFILE } from '../outfit.js'
 
 const kinds = (r) => r.notes.map((n) => n.kind)
 
@@ -52,7 +52,7 @@ describe('persona', () => {
 
 describe('sugerencias', () => {
   it('respeta la prenda fija y da 5 opciones distintas', () => {
-    const s = suggest('bottom', 'beige', DEFAULT_PROFILE, 'trabajo')
+    const s = suggest({ bottom: 'beige' }, DEFAULT_PROFILE, 'trabajo')
     expect(s).toHaveLength(5)
     expect(s.every((x) => x.outfit.bottom === 'beige')).toBe(true)
     expect(new Set(s.map((x) => x.outfit.top)).size).toBe(5)
@@ -61,5 +61,37 @@ describe('sugerencias', () => {
   it('el cinturón sigue a los zapatos', () => {
     expect(beltFor('cafe')).toBe('cafe')
     expect(beltFor('blanco')).toBe('camel')
+  })
+})
+
+describe('tengo varias prendas', () => {
+  it('sin prendas no hay ideas', () => {
+    expect(suggestFromHave(EMPTY_HAVE)).toBe(null)
+  })
+  it('con una sola prenda da ideas solo para ella', () => {
+    const r = suggestFromHave({ ...EMPTY_HAVE, bottom: 'jean' })
+    expect(r.each).toEqual([])
+    expect(r.together).toHaveLength(5)
+  })
+  it('si combinan, todas las ideas usan todo lo que tiene', () => {
+    const r = suggestFromHave({ ...EMPTY_HAVE, top: 'blanco', bottom: 'azul-marino', shoes: 'cafe' })
+    expect(r.fits).toBe(true)
+    expect(r.together.length).toBeGreaterThan(1)
+    expect(r.together.every(({ outfit: o }) => o.top === 'blanco' && o.bottom === 'azul-marino' && o.shoes === 'cafe')).toBe(true)
+  })
+  it('si no combinan, dice por qué y da ideas para cada prenda', () => {
+    const r = suggestFromHave({ ...EMPTY_HAVE, top: 'azul-marino', bottom: 'negro', shoes: 'camel' })
+    expect(r.fits).toBe(false)
+    expect(r.problems.length).toBeGreaterThan(0)
+    expect(r.each.map((e) => e.key)).toEqual(['top', 'bottom', 'shoes'])
+    for (const { key, ideas } of r.each) {
+      expect(ideas).toHaveLength(5)
+      expect(ideas.every((i) => i.outfit[key] === { top: 'azul-marino', bottom: 'negro', shoes: 'camel' }[key])).toBe(true)
+      expect(ideas[0].verdict).toBe('bien')
+    }
+  })
+  it('respeta la camiseta que tiene aunque la ocasión sea formal', () => {
+    const r = suggestFromHave({ ...EMPTY_HAVE, top: 'blanco', topType: 'camiseta' }, DEFAULT_PROFILE, 'formal')
+    expect(r.together.every((i) => i.outfit.topType === 'camiseta')).toBe(true)
   })
 })

@@ -285,14 +285,16 @@ export function rateOutfit(outfit, profile = DEFAULT_PROFILE, occasion = 'casual
   if (!outfit.outer || outfit.outerType === 'chaqueta') face.push([outfit.topType === 'camiseta' ? 'camiseta' : 'camisa', outfit.top])
   if (outfit.hat) face.push(['gorro', outfit.hat])
   const nearest = face[0]
+  const el = (label) => (label === 'suéter' || label === 'gorro' ? 'el' : 'la')
+  const El = (label) => (el(label) === 'el' ? 'El' : 'La')
   if (nearest) {
     const fit = personalFit(nearest[1], profile)
-    if (fit.score >= 1) ok(`El color de ${nearest[0] === 'suéter' ? 'el' : 'la'} ${nearest[0]} (${nm(nearest[1])}) te favorece: ${fit.why[0]}.`)
-    else if (fit.score <= -1) warn(`${nearest[0] === 'suéter' ? 'El' : 'La'} ${nearest[0]} ${nm(nearest[1])} cerca de la cara puede no favorecerte: ${fit.why[0]}.`)
+    if (fit.score >= 1) ok(`El color ${el(nearest[0]) === 'el' ? 'del' : 'de la'} ${nearest[0]} (${nm(nearest[1])}) te favorece: ${fit.why[0]}.`)
+    else if (fit.score <= -1) warn(`${El(nearest[0])} ${nearest[0]} ${nm(nearest[1])} cerca de la cara puede no favorecerte: ${fit.why[0]}.`)
   }
   for (const [label, id] of face.slice(1)) {
     const fit = personalFit(id, profile)
-    if (fit.score <= -1.5) warn(`El ${label} ${nm(id)}: ${fit.why[0]}.`)
+    if (fit.score <= -1.5) warn(`${El(label)} ${label} ${nm(id)}: ${fit.why[0]}.`)
   }
   const pc = personalContrast(profile)
   if (upper && low) {
@@ -322,47 +324,74 @@ export const VERDICTS = {
 export const beltFor = (shoes) => (LEATHER.includes(shoes) ? shoes : shoes === 'blanco' || shoes === 'beige' ? 'camel' : 'negro')
 
 /**
- * Mejores combinaciones dejando fija una prenda. Devuelve hasta `n` outfits ordenados por puntaje,
- * cada uno { outfit, score, verdict }.
+ * Mejores combinaciones dejando fijas una o varias prendas. `fixed` es { prenda: color },
+ * por ejemplo { top: 'celeste', shoes: 'cafe' }. Devuelve hasta `n` outfits ordenados por puntaje,
+ * cada uno { outfit, score, verdict, notes }.
  */
-export function suggest(fixedKey, fixedColor, profile = DEFAULT_PROFILE, occasion = 'casual', base = DEFAULT_OUTFIT, n = 5) {
-  const pick = (k) => (k === fixedKey ? [fixedColor] : null)
+export function suggest(fixed, profile = DEFAULT_PROFILE, occasion = 'casual', base = DEFAULT_OUTFIT, n = 5) {
+  const pick = (k) => (fixed[k] ? [fixed[k]] : null)
   const tops = pick('top') || ['blanco', 'celeste', 'gris-claro', 'azul-marino', 'negro', 'crema', 'verde-oliva', 'vinotinto', 'rosado-palo', 'mostaza', 'verde-bosque', 'terracota', 'lila', 'jean', 'camel']
   const bottoms = pick('bottom') || ['jean', 'azul-marino', 'negro', 'gris-oscuro', 'gris', 'beige', 'arena', 'verde-oliva', 'blanco', 'cafe']
   const shoesL = pick('shoes') || ['negro', 'cafe-oscuro', 'cafe', 'camel', 'blanco']
   const outers = pick('outer') || (occasion === 'formal' ? ['azul-marino', 'gris-oscuro', 'negro', 'camel', 'gris'] : [null, 'azul-marino', 'gris-oscuro', 'camel', 'verde-oliva', 'jean', 'beige'])
   const res = []
   for (const top of tops) for (const bottom of bottoms) for (const shoes of shoesL) for (const outer of outers) {
-    if (fixedKey !== 'top' && top === bottom) continue
+    if (!fixed.top && top === bottom) continue
     const outfit = {
       ...base,
       top, bottom, shoes, outer,
-      topType: occasion === 'formal' || occasion === 'trabajo' ? 'camisa' : base.topType,
-      belt: fixedKey === 'belt' ? fixedColor : (base.belt === null ? null : beltFor(shoes)),
-      hat: fixedKey === 'hat' ? fixedColor : base.hat,
-      scarf: fixedKey === 'scarf' ? fixedColor : base.scarf,
+      // Si la camiseta es la que la persona tiene, se respeta aunque la ocasión pida camisa.
+      topType: !fixed.top && (occasion === 'formal' || occasion === 'trabajo') ? 'camisa' : base.topType,
+      belt: fixed.belt || (base.belt === null ? null : beltFor(shoes)),
+      hat: fixed.hat || base.hat,
+      scarf: fixed.scarf || base.scarf,
     }
     const r = rateOutfit(outfit, profile, occasion)
     // Pequeño premio a lo que favorece a la persona cerca de la cara
     const face = outer && outfit.outerType === 'sueter' ? outer : top
     const bonus = personalFit(face, profile).score * 3
     const goods = r.notes.filter((x) => x.kind === 'ok').length
-    res.push({ outfit, score: r.score, verdict: r.verdict, rank: r.score + bonus + goods * 1.5 })
+    res.push({ outfit, score: r.score, verdict: r.verdict, notes: r.notes, rank: r.score + bonus + goods * 1.5 })
   }
   res.sort((a, b) => b.rank - a.rank)
-  // Variedad: no repetir la misma camisa y pantalón
+  // Variedad: no repetir la misma camisa y pantalón (si los dos están fijos, varían zapatos y chaqueta)
+  const bothFixed = fixed.top && fixed.bottom
   const out = []
   const seen = new Set()
-  for (const r of res) {
-    const key = `${r.outfit.top}|${r.outfit.bottom}`
-    const keyTop = `t:${r.outfit.top}`
-    if (seen.has(key) || (fixedKey !== 'top' && seen.has(keyTop) && out.length < n - 1)) continue
+  for (const { outfit: o, ...r } of res) {
+    const key = bothFixed ? `${o.shoes}|${o.outer}` : `${o.top}|${o.bottom}`
+    const keyTop = `t:${o.top}`
+    if (seen.has(key) || (!fixed.top && seen.has(keyTop) && out.length < n - 1)) continue
     seen.add(key)
     seen.add(keyTop)
-    out.push(r)
+    out.push({ outfit: o, ...r })
     if (out.length >= n) break
   }
   return out
+}
+
+/** Prendas que la persona tiene al empezar: ninguna. */
+export const EMPTY_HAVE = { ...Object.fromEntries(GARMENT_ORDER.map((k) => [k, null])), topType: 'camisa', outerType: 'chaqueta' }
+
+/**
+ * "Tengo esto, ¿qué me pongo?" con una o varias prendas. Devuelve null si no hay ninguna, o:
+ * - together: outfits que usan todas las prendas a la vez
+ * - fits: si todas juntas combinan bien
+ * - problems: avisos del mejor outfit con todas juntas
+ * - each: [{ key, ideas }] con ideas para cada prenda por separado (vacío si solo hay una)
+ */
+export function suggestFromHave(have, profile = DEFAULT_PROFILE, occasion = 'casual') {
+  const keys = GARMENT_ORDER.filter((k) => have[k])
+  if (!keys.length) return null
+  const base = { ...DEFAULT_OUTFIT, topType: have.topType, outerType: have.outerType }
+  const ideasFor = (ks) => suggest(Object.fromEntries(ks.map((k) => [k, have[k]])), profile, occasion, base)
+  const together = ideasFor(keys)
+  return {
+    together,
+    fits: together[0].verdict === 'bien',
+    problems: together[0].notes.filter((x) => x.kind === 'bad' || x.kind === 'warn'),
+    each: keys.length > 1 ? keys.map((key) => ({ key, ideas: ideasFor([key]) })) : [],
+  }
 }
 
 /** Paleta personal: los colores que más favorecen cerca de la cara y los que conviene evitar. */
