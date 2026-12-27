@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import OutfitFigure from './components/OutfitFigure.jsx'
 import {
   CLOTHES, GARMENTS, GARMENT_ORDER, OPTIONS, OCCASIONS, SKIN_TONES, HAIR_COLORS, UNDERTONES, BEARDS, VERDICTS,
-  DEFAULT_PROFILE, DEFAULT_OUTFIT, EMPTY_HAVE, colorInfo, faceColors, rateOutfit, suggest, suggestFromHave, personalPalette, beltFor,
+  DEFAULT_PROFILE, DEFAULT_OUTFIT, EMPTY_HAVE, colorInfo, faceColors, rateOutfit, suggest, suggestFromHave, garmentsFor, changeTopType, owns, personalPalette, beltFor,
 } from './engine/outfit.js'
 
 const KEY = 'ropa.v1'
@@ -26,7 +26,7 @@ function load() {
 const hexOf = (id) => colorInfo(id).hex
 const nameOf = (id) => colorInfo(id).name
 const garmentName = (k, outfit) => {
-  if (k === 'top') return outfit.topType === 'camiseta' ? 'Camiseta' : 'Camisa'
+  if (k === 'top') return outfit.topType === 'camisa' ? 'Camisa' : 'Camiseta'
   if (k === 'outer') return outfit.outerType === 'sueter' ? 'Suéter' : 'Chaqueta'
   return GARMENTS[k].name
 }
@@ -54,12 +54,17 @@ function Chip({ id, on, onClick, label }) {
 /** Pestañas de prendas con sus tipos y colores. Lo usan el muñeco principal y "Tengo esto". */
 function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onAdd, emptyText }) {
   const current = outfit[sel]
-  const types = sel === 'top' ? ['topType', [['camisa', 'Camisa'], ['camiseta', 'Camiseta']]]
+  const setType = (id) => {
+    if (sel === 'outer') return onPatch({ outerType: id, ...(onAdd && !current ? { outer: OPTIONS.outer[0] } : null) })
+    onPatch(changeTopType(outfit, id, Boolean(onAdd)))
+    if (id !== 'ambas') onSelect('top')
+  }
+  const types = sel === 'top' || sel === 'under' ? ['topType', [['camisa', 'Camisa'], ['camiseta', 'Camiseta'], ['ambas', 'Las dos']]]
     : sel === 'outer' ? ['outerType', [['chaqueta', 'Chaqueta'], ['sueter', 'Suéter']]] : null
   return (
     <>
       <div className="ropa-garments" role="tablist" aria-label="Prenda">
-        {GARMENT_ORDER.map((k) => (
+        {garmentsFor(outfit).map((k) => (
           <button key={k} type="button" role="tab" aria-selected={sel === k} className={`ropa-garment${sel === k ? ' on' : ''}`} onClick={() => onSelect(k)}>
             <span className={`ropa-dot${outfit[k] ? '' : ' none'}`} style={outfit[k] ? { background: hexOf(outfit[k]) } : null} />
             {garmentName(k, outfit)}
@@ -75,9 +80,12 @@ function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onA
         {types && (
           <div className="seg" role="group" aria-label="Tipo de prenda">
             {types[1].map(([id, label]) => (
-              <button key={id} type="button" className={outfit[types[0]] === id ? 'on' : ''} onClick={() => onPatch({ [types[0]]: id, ...(sel === 'outer' && onAdd && !current ? { outer: OPTIONS.outer[0] } : null) })}>{label}</button>
+              <button key={id} type="button" className={outfit[types[0]] === id ? 'on' : ''} onClick={() => setType(id)}>{label}</button>
             ))}
           </div>
+        )}
+        {types && outfit.topType === 'ambas' && sel !== 'outer' && (
+          <p className="hint">Camiseta por encima de la camisa manga larga. Elige el color de cada una en los botones Camiseta y Camisa.</p>
         )}
         <div className="ropa-chips">
           {OPTIONS[sel].map((id) => <Chip key={id} id={id} on={current === id} onClick={() => onColor(sel, id)} />)}
@@ -90,10 +98,6 @@ function GarmentEditor({ outfit, sel, onSelect, onColor, onPatch, canRemove, onA
     </>
   )
 }
-
-/** ¿La prenda k de este outfit es una de las que la persona tiene? */
-const owns = (have, outfit, k) => have[k] === outfit[k]
-  && (k !== 'top' || have.topType === outfit.topType) && (k !== 'outer' || have.outerType === outfit.outerType)
 
 /** Lista de outfits propuestos; marca con ✓ lo que la persona ya tiene. */
 function Ideas({ ideas, have, onTry }) {
@@ -168,7 +172,7 @@ export default function Ropa() {
     const keys = ['top', 'bottom', 'outer']
     const k = keys[Math.floor(Math.random() * keys.length)]
     const opts = OPTIONS[k]
-    const base = occasion === 'formal' || occasion === 'trabajo' ? { ...outfit, topType: 'camisa' } : outfit
+    const base = occasion === 'formal' || occasion === 'trabajo' ? { ...outfit, ...changeTopType(outfit, 'camisa', true) } : outfit
     const list = suggest({ [k]: opts[Math.floor(Math.random() * opts.length)] }, profile, occasion, base)
     if (list.length) setOutfit(list[Math.floor(Math.random() * list.length)].outfit)
   }

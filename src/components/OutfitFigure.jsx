@@ -68,7 +68,9 @@ function silhouettes(key, o) {
   const both = (d) => [{ d }, { d, m: true }]
   switch (key) {
     case 'top':
-      return [{ d: P.torso }, ...both(o.topType === 'camiseta' ? P.sleeveShort : P.sleeveLong)]
+      return [{ d: P.torso }, ...both(o.topType === 'camisa' ? P.sleeveLong : P.sleeveShort)]
+    case 'under':
+      return [...both(P.forearm), ...both(P.shirtCollar)]
     case 'bottom':
       return [{ d: P.pants }]
     case 'shoes':
@@ -122,6 +124,7 @@ export default function OutfitFigure({
 }) {
   const c = {
     top: colors.top || (ghostEmpty ? '#9a9ca2' : '#ffffff'),
+    under: topType === 'ambas' ? colors.under || (ghostEmpty ? '#9a9ca2' : '#ffffff') : null,
     bottom: colors.bottom || (ghostEmpty ? '#9a9ca2' : '#3a4a6b'),
     shoes: colors.shoes || (ghostEmpty ? '#9a9ca2' : '#3b2a20'),
     outer: colors.outer || null,
@@ -134,17 +137,20 @@ export default function OutfitFigure({
   const browColor = bald ? (hair || (beard !== 'ninguna' ? bc : shade(skin, -0.45))) : hair
   const eye = '#2a2420'
   const sw = 1.6 // grosor de contorno
-  const tee = topType === 'camiseta'
+  const tee = topType !== 'camisa' // la camiseta va por fuera
+  const layered = topType === 'ambas' // camiseta sobre camisa manga larga
   const sweater = c.outer && outerType === 'sueter'
   const jacket = c.outer && outerType !== 'sueter'
 
   const t = (hex) => tones(hex)
   const top = t(c.top)
+  const und = layered ? t(c.under) : null
   const bot = t(c.bottom)
   const sh = t(c.shoes)
 
   const labels = {
     top: tee ? 'Camiseta' : 'Camisa',
+    under: 'Camisa',
     bottom: 'Pantalón',
     outer: outerType === 'sueter' ? 'Suéter' : 'Chaqueta',
     shoes: 'Zapatos',
@@ -175,7 +181,7 @@ export default function OutfitFigure({
       <g pointerEvents="none">
         <path d="M108 96 L108 128 Q120 136 132 128 L132 96 Z" fill={sk.base} stroke={sk.line} strokeWidth={sw} />
         <path d="M108 112 Q120 120 132 112 L132 118 Q120 126 108 118 Z" fill={sk.dark} opacity="0.6" />
-        {tee && <Pair d={P.forearm} fill={sk.base} stroke={sk.line} strokeWidth={sw} />}
+        {tee && !layered && <Pair d={P.forearm} fill={sk.base} stroke={sk.line} strokeWidth={sw} />}
         <Pair d="M46 289 Q36 294 37 304 Q38 314 46 314 Q55 314 56 302 Q57 292 52 290 Z" fill={sk.base} stroke={sk.line} strokeWidth={sw} />
       </g>
 
@@ -194,6 +200,14 @@ export default function OutfitFigure({
         <Pair d="M53 498 L116 498" stroke={sh.line} strokeWidth="2.4" fill="none" />
         <Pair d="M66 488 Q72 485 80 486" stroke={sh.hi} strokeWidth="2.2" fill="none" />
       </Garment>
+
+      {/* Camisa manga larga debajo de la camiseta: se ven las mangas (el cuello va después) */}
+      {layered && (
+        <Garment id="under" label={labels.under} ghost={ghostEmpty && !colors.under} onSelect={onSelect}>
+          <Pair d={P.sleeveLong} fill={c.under} stroke={und.line} strokeWidth={sw} />
+          <Pair d="M38 278 L55 282" stroke={und.line} strokeWidth="1.2" fill="none" />
+        </Garment>
+      )}
 
       {/* Camisa / camiseta */}
       <Garment id="top" label={labels.top} ghost={ghostEmpty && !colors.top} onSelect={onSelect}>
@@ -218,6 +232,12 @@ export default function OutfitFigure({
           </>
         )}
       </Garment>
+
+      {layered && (
+        <Garment id="under" label={labels.under} ghost={ghostEmpty && !colors.under} onSelect={onSelect}>
+          <Pair d={P.shirtCollar} fill={c.under} stroke={und.line} strokeWidth={sw} />
+        </Garment>
+      )}
 
       {/* Cinturón */}
       {c.belt && (
@@ -254,7 +274,7 @@ export default function OutfitFigure({
           <Pair d="M37 272 Q47 277 58 275" stroke={t(c.outer).line} strokeWidth="1.2" fill="none" />
           <path d="M105 125 Q120 138 135 125" stroke={t(c.outer).line} strokeWidth="6" fill="none" />
           <path d="M105 125 Q120 138 135 125" stroke={t(c.outer).fold} strokeWidth="4" fill="none" />
-          {!tee && <Pair d="M108 118 L102 136 L118 133 Z" fill={c.top} stroke={top.line} strokeWidth="1.3" />}
+          {(!tee || layered) && <Pair d="M108 118 L102 136 L118 133 Z" fill={layered ? c.under : c.top} stroke={(und || top).line} strokeWidth="1.3" />}
         </Garment>
       )}
 
